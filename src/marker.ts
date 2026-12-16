@@ -8,6 +8,7 @@
  * layouts. Disposal removes every attribute the markers added.
  */
 import {
+  findObservablePanelNavigation,
   findPanelNavigation,
   isWithinSidebarBounds,
   launcherButtons,
@@ -33,6 +34,16 @@ function isConnectedElement(element: Element | null): element is Element {
   return element !== null && element.isConnected !== false
 }
 
+function closestNav(node: Node | null | undefined): Element | null {
+  let cursor = node as (Element & { parentElement?: Element | null }) | null | undefined
+  while (cursor) {
+    if (cursor.tagName === 'NAV') return cursor
+    if (typeof cursor.closest === 'function') return cursor.closest('nav')
+    cursor = cursor.parentElement
+  }
+  return null
+}
+
 /** Keep the best navigation marked and restore all owned changes on disposal. */
 export function observeNavigation() {
   let current: Element | null = null
@@ -40,6 +51,7 @@ export function observeNavigation() {
   let scheduled = false
   let pendingFrame: number | null = null
   let needsFullScan = true
+  let hasScanned = false
   let disposed = false
   const overlays = new Set<Element>()
   const launchers = new Set<Element>()
@@ -77,30 +89,41 @@ export function observeNavigation() {
     if (disposed) return
     const fullScan = needsFullScan
     needsFullScan = false
+    hasScanned = true
 
-    if (fullScan || !isConnectedElement(current)) {
+    const currentInvalid = !isConnectedElement(current) || panelNavigationStructureScore(current) < 8
+    if (fullScan || currentInvalid) {
       const candidate = findPanelNavigation()
-      if (candidate !== current) {
-        if (candidate !== null) {
+      if (candidate !== null) {
+        if (candidate !== current) {
           unmark()
           attach(candidate)
-        } else if (
-          isConnectedElement(current)
+        }
+      } else {
+        const observable = findObservablePanelNavigation()
+        if (observable !== null) {
+          if (observable !== current) {
+            unmark()
+            attach(observable)
+          }
+          // Keep observing a structurally trusted sidebar that is temporarily
+          // hidden (0 px) or oversized (>= 420 px) without applying grid styles.
+          deactivate()
+          return
+        }
+        if (
+          !currentInvalid
+          && current !== null
           && Array.from<Element>(document.querySelectorAll?.('nav') ?? []).includes(current)
-          && panelNavigationStructureScore(current) >= 8
         ) {
-          // Keep observing a known sidebar that temporarily grew outside bounds
+          // Keep observing a previously matched sidebar that resized out of bounds
           // so resizing back below 420 px restores grid layout without a DOM mutation.
           deactivate()
           return
-        } else {
-          unmark()
-          return
         }
+        unmark()
+        return
       }
-    } else if (panelNavigationStructureScore(current) < 8) {
-      unmark()
-      return
     }
 
     if (!current) return
@@ -120,22 +143,26 @@ export function observeNavigation() {
 
     const tiles = launcherButtons(current)
     const nextLaunchers = new Set<Element>(tiles)
+    let launcherChanged = false
     for (const launcher of launchers) {
       if (!nextLaunchers.has(launcher)) {
         launcher.removeAttribute?.(LAUNCHER)
         launchers.delete(launcher)
+        launcherChanged = true
       }
     }
     for (const tile of tiles) {
       if (!launchers.has(tile)) {
         tile.setAttribute?.(LAUNCHER, '')
         launchers.add(tile)
+        launcherChanged = true
       }
     }
 
-    // Wait one animation frame after enabling grid styles before reading
-    // tile/control geometry so browser layout settles without a forced reflow.
-    if (modeChanged && typeof requestAnimationFrame === 'function') {
+    // Wait one animation frame after enabling grid styles or updating launcher
+    // attributes before reading tile/control geometry so browser layout settles
+    // without a forced reflow.
+    if ((modeChanged || launcherChanged) && typeof requestAnimationFrame === 'function') {
       schedule(false)
       return
     }
@@ -179,7 +206,7 @@ export function observeNavigation() {
     }
   }
   const onMutation = (records?: MutationRecord[]) => {
-    if (!Array.isArray(records) || records.length === 0 || !isConnectedElement(current)) {
+    if (!Array.isArray(records) || records.length === 0 || !hasScanned) {
       schedule(true)
       return
     }
@@ -189,7 +216,14 @@ export function observeNavigation() {
         schedule(true)
         return
       }
-      if (record.target === current || current.contains?.(record.target as Node)) {
+      const targetNav = closestNav(record.target)
+      if (targetNav !== null) {
+        if (targetNav !== current) {
+          schedule(true)
+          return
+        }
+        localChange = true
+      } else if (isConnectedElement(current) && (record.target === current || current.contains?.(record.target as Node))) {
         localChange = true
       }
     }

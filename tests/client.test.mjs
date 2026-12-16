@@ -301,3 +301,141 @@ test('uses requestAnimationFrame when available and cancels pending frames on di
   assert.deepEqual(cancelled, [1])
   assert.equal(candidate.getAttribute(marker), null)
 })
+
+test('mutation inside another nav and failover when current nav loses structure reselects the sidebar', async t => {
+  const navA = nav([button()], 280)
+  navA.isConnected = true
+  const navB = nav([], 280)
+  navB.isConnected = true
+  const navs = [navA, navB]
+  const env = environment(navA)
+  env.globals.document.querySelectorAll = () => navs
+  const client = await loadClient(t, env.globals)
+  await client.apply(env.ctx)
+  assert.equal(navA.getAttribute(marker), 'wide')
+  assert.equal(navB.getAttribute(marker), null)
+
+  // Later populate pre-existing navB with explicit sidebar slots; mutation inside navB must trigger rescan.
+  const bBtn = button()
+  navB.children = [bBtn]
+  navB.querySelector = sel => (sel.includes('sidebar.panellist') ? {} : null)
+  env.observers[0].callback([{ target: navB, addedNodes: [bBtn], removedNodes: [] }])
+  await Promise.resolve()
+  assert.equal(navB.getAttribute(marker), 'wide')
+  assert.equal(navA.getAttribute(marker), null)
+
+  // If the current nav loses its buttons, it immediately fails over to navA in the same pass.
+  navB.children = []
+  navB.querySelector = () => null
+  env.observers[0].callback([{ target: navB, addedNodes: [], removedNodes: [bBtn] }])
+  await Promise.resolve()
+  assert.equal(navA.getAttribute(marker), 'wide')
+  assert.equal(navB.getAttribute(marker), null)
+  env.dispose()
+})
+
+test('initially oversized (450px) or hidden (0px) sidebar activates on pure resize without DOM mutations', async t => {
+  for (const initialWidth of [450, 0]) {
+    let width = initialWidth
+    const sidebar = nav([button()], width)
+    sidebar.isConnected = true
+    sidebar.querySelector = sel => (sel.includes('sidebar.panellist') ? {} : null)
+    sidebar.getBoundingClientRect = () => ({ left: 12, top: 180, width, height: 60 })
+    const env = environment(sidebar)
+    const client = await loadClient(t, env.globals)
+    await client.apply(env.ctx)
+    assert.equal(sidebar.getAttribute(marker), null, `width=${initialWidth} must not mark initially`)
+    assert.equal(env.observers.length, 2, `width=${initialWidth} must still attach ResizeObserver`)
+
+    width = 300
+    env.observers[1].callback()
+    await Promise.resolve()
+    assert.equal(sidebar.getAttribute(marker), 'wide', `width=${initialWidth} -> 300 must activate grid`)
+    env.dispose()
+  }
+})
+
+test('defers overlay geometry reads when a new wrapped launcher is stamped in wide mode', async t => {
+  const events = []
+  const makeCell = (id) => {
+    const rowAttrs = new Map()
+    const row = {
+      ...button(),
+      getAttribute: name => rowAttrs.get(name) ?? (name === 'aria-label' ? 'Panel' : null),
+      setAttribute: (name, value) => {
+        events.push(`launcher:${id}`)
+        rowAttrs.set(name, value)
+      },
+      removeAttribute: name => rowAttrs.delete(name),
+    }
+    const ctrlAttrs = new Map()
+    const control = {
+      setAttribute: (name, value) => {
+        events.push(`overlay:${id}`)
+        ctrlAttrs.set(name, value)
+      },
+      removeAttribute: name => ctrlAttrs.delete(name),
+      getBoundingClientRect: () => {
+        events.push(`read:${id}`)
+        return { left: 0, top: 0, width: ctrlAttrs.size ? 16 : 100, height: ctrlAttrs.size ? 16 : 60 }
+      },
+    }
+    const cell = {
+      querySelector: () => row,
+      querySelectorAll: () => [row, control],
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 60 }),
+    }
+    row.parentElement = cell
+    return { cell, row, control }
+  }
+  const a = makeCell('a')
+  const candidate = nav([a.cell])
+  candidate.isConnected = true
+  candidate.contains = el => el === a.control || el === b?.control
+  let b
+  const env = environment(candidate)
+  let nextId = 1
+  const queue = []
+  const flushFrame = () => {
+    const cb = queue.shift()
+    if (cb) cb()
+  }
+  const client = await loadClient(t, {
+    ...env.globals,
+    getComputedStyle: () => ({ position: 'absolute' }),
+    requestAnimationFrame: cb => { queue.push(cb); return nextId++ },
+    cancelAnimationFrame: () => {},
+  })
+  client.apply(env.ctx, { minTileSize: 80 })
+  flushFrame() // frame 1: mode + launcher a -> defers overlay reads
+  flushFrame() // frame 2: overlay a reads + writes
+  events.length = 0
+
+  // Add cell b while already in wide mode; frame 3 stamps launcher b and defers reads to frame 4.
+  b = makeCell('b')
+  candidate.children = [a.cell, b.cell]
+  env.observers[0].callback([{ target: candidate, addedNodes: [b.cell], removedNodes: [] }])
+  flushFrame()
+  assert.deepEqual(events, ['launcher:b'], 'must not read layout in the same frame after stamping a new launcher')
+  flushFrame()
+  assert.deepEqual(events, ['launcher:b', 'read:b', 'overlay:b'])
+  env.dispose()
+})
+
+test('unrelated body mutations do not rescan when no sidebar nav exists after initial scan', async t => {
+  const env = environment(null)
+  let scans = 0
+  env.globals.document.querySelectorAll = () => {
+    scans += 1
+    return []
+  }
+  const client = await loadClient(t, env.globals)
+  await client.apply(env.ctx)
+  assert.equal(scans, 2, 'initial scan checks findPanelNavigation and findObservablePanelNavigation once')
+
+  const chatNode = { tagName: 'DIV', querySelector: () => null, closest: () => null }
+  env.observers[0].callback([{ target: chatNode, addedNodes: [chatNode], removedNodes: [] }])
+  await Promise.resolve()
+  assert.equal(scans, 2, 'unrelated mutations while current is null must not rescan')
+  env.dispose()
+})

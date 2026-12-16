@@ -44,8 +44,10 @@ jobs:
           mv "$archive" "dsh-grid-panel-${version}.tgz"
           cp "${{ steps.attest.outputs.bundle-path }}" "dsh-grid-panel-${version}.sigstore.json"
           jq -c '.dsseEnvelope' "dsh-grid-panel-${version}.sigstore.json" > "dsh-grid-panel-${version}.intoto.jsonl"
+          prerelease=false
           extra=(--generate-notes)
           if [[ "$version" == *-* ]]; then
+            prerelease=true
             extra+=(--prerelease)
           fi
           if gh release view "$GITHUB_REF_NAME" --repo "${{ github.repository }}" > /dev/null 2>&1; then
@@ -54,6 +56,8 @@ jobs:
               "dsh-grid-panel-${version}.sigstore.json" \
               "dsh-grid-panel-${version}.intoto.jsonl" \
               --clobber
+            gh release edit "$GITHUB_REF_NAME" --repo "${{ github.repository }}" \
+              --prerelease="$prerelease"
           else
             gh release create "$GITHUB_REF_NAME" --repo "${{ github.repository }}" \
               "dsh-grid-panel-${version}.tgz" \

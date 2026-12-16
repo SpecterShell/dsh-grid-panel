@@ -28,6 +28,13 @@ export function isWithinSidebarBounds(rect: Pick<DOMRect, 'left' | 'top' | 'widt
   return rect.left < 420 && rect.width > 0 && rect.width < 420 && rect.top < 520
 }
 
+/** Whether a navigation carries explicit host sidebar launcher slots. */
+function hasExplicitSidebarSlot(nav: Element): boolean {
+  return Boolean(
+    nav.querySelector?.('[data-slot="sidebar.panellist"], [data-slot-factory="sidebar.panel.icon"]'),
+  )
+}
+
 /**
  * Score launcher structure independent of current viewport geometry, so
  * callers can tell a real sidebar that temporarily resized out of bounds apart
@@ -41,9 +48,7 @@ export function panelNavigationStructureScore(nav: Element | null) {
   const children = Array.from(nav.children ?? [])
   const buttons = launcherButtons(nav)
   if (buttons.length === 0) return -1
-  const hasSidebarSlot = Boolean(
-    nav.querySelector?.('[data-slot="sidebar.panellist"], [data-slot-factory="sidebar.panel.icon"]'),
-  )
+  const hasSidebarSlot = hasExplicitSidebarSlot(nav)
   // Without explicit host sidebar slots, every direct child must be a labeled
   // launcher cell so mixed navs (thumbs, headings, dividers) or plain text
   // settings sidebars cannot match.
@@ -95,6 +100,25 @@ export function findPanelNavigation(root: ParentNode = document): HTMLElement | 
       bestNav = nav
       bestScore = score
       bestTop = top
+    }
+  }
+  return bestNav as HTMLElement | null
+}
+
+/**
+ * Find the best structurally trusted sidebar navigation (carrying explicit
+ * host sidebar slots) regardless of current viewport bounds, so an initially
+ * hidden (0 px) or oversized (> 420 px) sidebar can be observed for resize.
+ */
+export function findObservablePanelNavigation(root: ParentNode = document): HTMLElement | null {
+  let bestNav: Element | null = null
+  let bestScore = 7
+  for (const nav of root.querySelectorAll?.('nav') ?? []) {
+    if (!hasExplicitSidebarSlot(nav)) continue
+    const score = panelNavigationStructureScore(nav)
+    if (score > bestScore) {
+      bestNav = nav
+      bestScore = score
     }
   }
   return bestNav as HTMLElement | null
