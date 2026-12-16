@@ -31,11 +31,11 @@ nav[data-dsh-grid-panel="wide"] > *:not(button) {
   display: flex;
   flex-direction: column;
 }
-nav[data-dsh-grid-panel="wide"] > * > button:first-child {
+nav[data-dsh-grid-panel="wide"] > * > button[data-dsh-grid-panel-launcher] {
   flex: 1 1 auto;
 }
 nav[data-dsh-grid-panel="wide"] > button,
-nav[data-dsh-grid-panel="wide"] > * > button:first-child {
+nav[data-dsh-grid-panel="wide"] > * > button[data-dsh-grid-panel-launcher] {
   position: relative;
   width: 100% !important;
   min-width: 0 !important;
@@ -50,7 +50,7 @@ nav[data-dsh-grid-panel="wide"] > * > button:first-child {
   line-height: 1.2;
 }
 nav[data-dsh-grid-panel="wide"] > button > span:first-child,
-nav[data-dsh-grid-panel="wide"] > * > button:first-child > span:first-child {
+nav[data-dsh-grid-panel="wide"] > * > button[data-dsh-grid-panel-launcher] > span:first-child {
   position: relative;
   flex: 0 0 auto;
   overflow: visible;
@@ -59,7 +59,7 @@ nav[data-dsh-grid-panel="wide"] > * > button:first-child > span:first-child {
    outlets and 0.3.x factory-wrapped outlets). Nested SVG paths and
    single-root icons retain their host layout. */
 nav[data-dsh-grid-panel="wide"] > button > span:first-child [data-slot="sidebar.panellist"] > :not(:first-child),
-nav[data-dsh-grid-panel="wide"] > * > button:first-child > span:first-child [data-slot="sidebar.panellist"] > :not(:first-child) {
+nav[data-dsh-grid-panel="wide"] > * > button[data-dsh-grid-panel-launcher] > span:first-child [data-slot="sidebar.panellist"] > :not(:first-child) {
   position: absolute !important;
   top: -7px !important;
   right: auto !important;
@@ -70,9 +70,10 @@ nav[data-dsh-grid-panel="wide"] > * > button:first-child > span:first-child [dat
 }
 /* Anchor trailing panel badges (e.g. forge review count in
    sidebar.panellist.trailing) to the top-right corner of the tile instead of
-   letting them flow at the bottom of the column. */
-nav[data-dsh-grid-panel="wide"] > button > span:has([data-slot="sidebar.panellist.trailing"], [data-slot-factory="sidebar.panel.trailing"]),
-nav[data-dsh-grid-panel="wide"] > * > button:first-child > span:has([data-slot="sidebar.panellist.trailing"], [data-slot-factory="sidebar.panel.trailing"]) {
+   letting them flow at the bottom of the column. Matches both direct
+   slot-bearing spans and wrapper spans containing a trailing slot. */
+nav[data-dsh-grid-panel="wide"] > button > span:is([data-slot="sidebar.panellist.trailing"], [data-slot-factory="sidebar.panel.trailing"], :has([data-slot="sidebar.panellist.trailing"], [data-slot-factory="sidebar.panel.trailing"])),
+nav[data-dsh-grid-panel="wide"] > * > button[data-dsh-grid-panel-launcher] > span:is([data-slot="sidebar.panellist.trailing"], [data-slot-factory="sidebar.panel.trailing"], :has([data-slot="sidebar.panellist.trailing"], [data-slot-factory="sidebar.panel.trailing"])) {
   position: absolute !important;
   top: 4px !important;
   right: 4px !important;
@@ -82,11 +83,11 @@ nav[data-dsh-grid-panel="wide"] > * > button:first-child > span:has([data-slot="
   margin: 0 !important;
   padding: 0 !important;
   justify-content: flex-end !important;
-  opacity: 1 !important;
 }
 /* Wide-mode trailing count badges (like forge's [data-wide] count) render as
-   compact corner pills in the grid, matching the collapsed rail badge style. */
-nav[data-dsh-grid-panel="wide"] [data-slot="sidebar.panellist.trailing"] [data-wide] {
+   compact corner pills in the grid when non-empty, matching the collapsed rail
+   badge style without affecting unrelated hidden or empty trailing slots. */
+nav[data-dsh-grid-panel="wide"] [data-slot="sidebar.panellist.trailing"] [data-wide]:not(:empty) {
   display: inline-block !important;
   min-width: 14px !important;
   padding: 0 3px !important;
@@ -101,8 +102,8 @@ nav[data-dsh-grid-panel="wide"] [data-slot="sidebar.panellist.trailing"] [data-w
    stretch the column. Exclude trailing badge containers so they stay anchored
    at the corner. In middle alignment the label centers in the space below the
    icon, keeping text middles on one line. */
-nav[data-dsh-grid-panel="wide"] > button > span:not(:first-child):not(:has([data-slot="sidebar.panellist.trailing"], [data-slot-factory="sidebar.panel.trailing"])),
-nav[data-dsh-grid-panel="wide"] > * > button:first-child > span:not(:first-child):not(:has([data-slot="sidebar.panellist.trailing"], [data-slot-factory="sidebar.panel.trailing"])) {
+nav[data-dsh-grid-panel="wide"] > button > span:not(:first-child):not([data-slot="sidebar.panellist.trailing"]):not([data-slot-factory="sidebar.panel.trailing"]):not(:has([data-slot="sidebar.panellist.trailing"], [data-slot-factory="sidebar.panel.trailing"])),
+nav[data-dsh-grid-panel="wide"] > * > button[data-dsh-grid-panel-launcher] > span:not(:first-child):not([data-slot="sidebar.panellist.trailing"]):not([data-slot-factory="sidebar.panel.trailing"]):not(:has([data-slot="sidebar.panellist.trailing"], [data-slot-factory="sidebar.panel.trailing"])) {
   display: -webkit-box !important;
   min-width: 0;
   max-width: 100%;
@@ -114,8 +115,8 @@ nav[data-dsh-grid-panel="wide"] > * > button:first-child > span:not(:first-child
   white-space: normal !important;
   overflow-wrap: anywhere;
 }${config.labelAlign === 'middle' ? `
-nav[data-dsh-grid-panel="wide"] > button > span:not(:first-child):not(:has([data-slot="sidebar.panellist.trailing"], [data-slot-factory="sidebar.panel.trailing"])),
-nav[data-dsh-grid-panel="wide"] > * > button:first-child > span:not(:first-child):not(:has([data-slot="sidebar.panellist.trailing"], [data-slot-factory="sidebar.panel.trailing"])) {
+nav[data-dsh-grid-panel="wide"] > button > span:not(:first-child):not([data-slot="sidebar.panellist.trailing"]):not([data-slot-factory="sidebar.panel.trailing"]):not(:has([data-slot="sidebar.panellist.trailing"], [data-slot-factory="sidebar.panel.trailing"])),
+nav[data-dsh-grid-panel="wide"] > * > button[data-dsh-grid-panel-launcher] > span:not(:first-child):not([data-slot="sidebar.panellist.trailing"]):not([data-slot-factory="sidebar.panel.trailing"]):not(:has([data-slot="sidebar.panellist.trailing"], [data-slot-factory="sidebar.panel.trailing"])) {
   margin-block: auto;
 }` : ''}
 @media (max-width: 720px) {
@@ -125,7 +126,7 @@ nav[data-dsh-grid-panel="wide"] > * > button:first-child > span:not(:first-child
 }
 @media (prefers-reduced-motion: reduce) {
   nav[data-dsh-grid-panel="wide"] > button,
-  nav[data-dsh-grid-panel="wide"] > * > button:first-child {
+  nav[data-dsh-grid-panel="wide"] > * > button[data-dsh-grid-panel-launcher] {
     transition: none !important;
   }
 }
@@ -133,7 +134,7 @@ nav[data-dsh-grid-panel="wide"] > * > button:first-child > span:not(:first-child
    tight 16 x 16 px corner box pinned top-left around the 14 px icon so users
    do not accidentally click the pin button outside the icon, and it never
    collides with badges at the top right. */
-nav[data-dsh-grid-panel="wide"] > * > button:not(:first-child),
+nav[data-dsh-grid-panel="wide"] > * > button:not([data-dsh-grid-panel-launcher]),
 nav[data-dsh-grid-panel="wide"] [data-dsh-grid-panel-overlay="corner"] {
   position: absolute !important;
   top: 3px !important;
@@ -149,7 +150,7 @@ nav[data-dsh-grid-panel="wide"] [data-dsh-grid-panel-overlay="corner"] {
   line-height: 1 !important;
   z-index: 2;
 }
-nav[data-dsh-grid-panel="wide"] > * > button:not(:first-child) > svg,
+nav[data-dsh-grid-panel="wide"] > * > button:not([data-dsh-grid-panel-launcher]) > svg,
 nav[data-dsh-grid-panel="wide"] [data-dsh-grid-panel-overlay="corner"] > svg {
   display: block;
   flex: none;

@@ -53,4 +53,35 @@ test('rejects ds-bot settings leftbar and non-panel navigations', () => {
   const settingsSlotNav = nav([button({ active: true })], 220, 60, 0)
   settingsSlotNav.querySelector = selector => selector.includes('settings.') ? {} : null
   assert.equal(panelNavigationScore(settingsSlotNav), -1)
+
+  // A plain nav whose buttons only have aria-label (no span/svg/active/sidebar slot) scores 6 (< 8).
+  const plainLabeled = {
+    tagName: 'BUTTON',
+    getAttribute: name => name === 'aria-label' ? 'Item' : null,
+    querySelector: () => null,
+  }
+  assert.equal(panelNavigationScore(nav([plainLabeled], 220, 60, 0)), 6)
+  assert.equal(findPanelNavigation({ querySelectorAll: () => [nav([plainLabeled], 220, 60, 0)] }), null)
+
+  // A sidebar nav with explicit host sidebar slot still matches even with a divider child.
+  const slotted = nav([button(), { tagName: 'DIV', querySelector: () => null }], 240, 100, 12)
+  slotted.querySelector = selector => selector.includes('sidebar.panellist') ? {} : null
+  assert.ok(panelNavigationScore(slotted) >= 8)
+  assert.equal(findPanelNavigation({ querySelectorAll: () => [dsBotNav, slotted] }), slotted)
+})
+
+test('findPanelNavigation reads each candidate bounding rect at most once', () => {
+  let reads = 0
+  const tracked = (top) => {
+    const candidate = nav([button()], 240, top)
+    candidate.getBoundingClientRect = () => {
+      reads += 1
+      return { left: 12, top, width: 240, height: 60 }
+    }
+    return candidate
+  }
+  const lower = tracked(200)
+  const upper = tracked(100)
+  assert.equal(findPanelNavigation({ querySelectorAll: () => [lower, upper] }), upper)
+  assert.equal(reads, 2)
 })

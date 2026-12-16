@@ -44,16 +44,27 @@ jobs:
           mv "$archive" "dsh-grid-panel-${version}.tgz"
           cp "${{ steps.attest.outputs.bundle-path }}" "dsh-grid-panel-${version}.sigstore.json"
           jq -c '.dsseEnvelope' "dsh-grid-panel-${version}.sigstore.json" > "dsh-grid-panel-${version}.intoto.jsonl"
-          gh release create "$GITHUB_REF_NAME" --repo "${{ github.repository }}" --prerelease --generate-notes || true
-          gh release upload "$GITHUB_REF_NAME" --repo "${{ github.repository }}" \
-            "dsh-grid-panel-${version}.tgz" \
-            "dsh-grid-panel-${version}.sigstore.json" \
-            "dsh-grid-panel-${version}.intoto.jsonl" \
-            --clobber
+          extra=(--generate-notes)
+          if [[ "$version" == *-* ]]; then
+            extra+=(--prerelease)
+          fi
+          if gh release view "$GITHUB_REF_NAME" --repo "${{ github.repository }}" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" --repo "${{ github.repository }}" \
+              "dsh-grid-panel-${version}.tgz" \
+              "dsh-grid-panel-${version}.sigstore.json" \
+              "dsh-grid-panel-${version}.intoto.jsonl" \
+              --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" --repo "${{ github.repository }}" \
+              "dsh-grid-panel-${version}.tgz" \
+              "dsh-grid-panel-${version}.sigstore.json" \
+              "dsh-grid-panel-${version}.intoto.jsonl" \
+              "${extra[@]}"
+          fi
 
   publish:
     name: Publish to npm
-    needs: check-and-package
+    needs: [check-and-package, attest]
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     environment: npm
@@ -61,16 +72,9 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 12.18.0
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-          cache: pnpm
       # Trusted publishing (OIDC) requires npm 11.5.1 or later. The package
       # must be linked to this repository and workflow on npmjs.com first.
       - name: Update npm for trusted publishing
@@ -83,4 +87,10 @@ jobs:
       # of going live immediately. Promote it on npmjs.com or with
       # `npm stage approve <id>`.
       - name: Stage the package with provenance
-        run: npm stage publish ./*.tgz --provenance --access public
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          extra=()
+          if [[ "$version" == *-* ]]; then
+            extra+=(--tag next)
+          fi
+          npm stage publish ./*.tgz --provenance --access public "${extra[@]}"

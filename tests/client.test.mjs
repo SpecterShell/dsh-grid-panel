@@ -173,3 +173,131 @@ test('detached overlay controls lose their markers', async t => {
   assert.equal(attributes.size, 0)
   env.dispose()
 })
+
+test('unrelated body mutations skip rescanning and layout reads', async t => {
+  const candidate = nav([button()])
+  candidate.isConnected = true
+  const env = environment(candidate)
+  let scans = 0
+  const baseQuery = env.globals.document.querySelectorAll
+  env.globals.document.querySelectorAll = selector => {
+    scans += 1
+    return baseQuery(selector)
+  }
+  const client = await loadClient(t, env.globals)
+  await client.apply(env.ctx)
+  assert.equal(scans, 1)
+
+  const chatNode = { tagName: 'DIV', querySelector: () => null }
+  env.observers[0].callback([{ target: chatNode, addedNodes: [chatNode], removedNodes: [] }])
+  await Promise.resolve()
+  assert.equal(scans, 1, 'chat DOM updates outside nav must not rescan document navs')
+  env.dispose()
+})
+
+test('pure resize beyond 420px keeps ResizeObserver attached and restores on shrink', async t => {
+  let width = 300
+  const candidate = nav([button()], width)
+  candidate.isConnected = true
+  candidate.getBoundingClientRect = () => ({ left: 12, top: 180, width, height: 60 })
+  const env = environment(candidate)
+  const client = await loadClient(t, env.globals)
+  await client.apply(env.ctx)
+  assert.equal(candidate.getAttribute(marker), 'wide')
+  const resize = env.observers[1]
+
+  width = 450
+  resize.callback()
+  await Promise.resolve()
+  assert.equal(candidate.getAttribute(marker), null)
+  assert.ok(!resize.disconnected, 'ResizeObserver stays connected while sidebar is temporarily oversized')
+
+  width = 300
+  resize.callback()
+  await Promise.resolve()
+  assert.equal(candidate.getAttribute(marker), 'wide')
+  env.dispose()
+  assert.ok(resize.disconnected)
+})
+
+test('batches overlay geometry reads ahead of attribute writes and stamps launcher markers', async t => {
+  const events = []
+  const makeCell = (id) => {
+    const rowAttrs = new Map()
+    const row = {
+      ...button(),
+      getAttribute: name => rowAttrs.get(name) ?? (name === 'aria-label' ? 'Panel' : null),
+      setAttribute: (name, value) => rowAttrs.set(name, value),
+      removeAttribute: name => rowAttrs.delete(name),
+    }
+    const ctrlAttrs = new Map()
+    const control = {
+      setAttribute: (name, value) => {
+        events.push(`write:${id}`)
+        ctrlAttrs.set(name, value)
+      },
+      removeAttribute: name => ctrlAttrs.delete(name),
+      getBoundingClientRect: () => {
+        events.push(`read:${id}`)
+        return { left: 0, top: 0, width: ctrlAttrs.size ? 16 : 100, height: ctrlAttrs.size ? 16 : 60 }
+      },
+    }
+    const cell = {
+      querySelector: () => row,
+      querySelectorAll: () => [row, control],
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 60 }),
+    }
+    row.parentElement = cell
+    return { cell, row, rowAttrs, control, ctrlAttrs }
+  }
+  const a = makeCell('a')
+  const b = makeCell('b')
+  const candidate = nav([a.cell, b.cell])
+  candidate.contains = el => el === a.control || el === b.control
+  const env = environment(candidate)
+  const client = await loadClient(t, { ...env.globals, getComputedStyle: () => ({ position: 'absolute' }) })
+  await client.apply(env.ctx)
+
+  const firstWrite = events.findIndex(e => e.startsWith('write:'))
+  const lastRead = events.findLastIndex(e => e.startsWith('read:'))
+  assert.ok(firstWrite > lastRead, `all reads must complete before writes: ${JSON.stringify(events)}`)
+  assert.equal(a.rowAttrs.get('data-dsh-grid-panel-launcher'), '')
+  assert.equal(b.rowAttrs.get('data-dsh-grid-panel-launcher'), '')
+
+  // Subsequent pass skips already-marked controls with zero extra reads.
+  events.length = 0
+  env.observers[1].callback()
+  await Promise.resolve()
+  assert.deepEqual(events, [])
+
+  env.dispose()
+  assert.equal(a.rowAttrs.size, 0)
+  assert.equal(b.rowAttrs.size, 0)
+  assert.equal(a.ctrlAttrs.size, 0)
+  assert.equal(b.ctrlAttrs.size, 0)
+})
+
+test('uses requestAnimationFrame when available and cancels pending frames on disposal', async t => {
+  const candidate = nav([button()])
+  const env = environment(candidate)
+  let nextId = 1
+  const frames = new Map()
+  const cancelled = []
+  const client = await loadClient(t, {
+    ...env.globals,
+    requestAnimationFrame: cb => {
+      const id = nextId++
+      frames.set(id, cb)
+      return id
+    },
+    cancelAnimationFrame: id => {
+      cancelled.push(id)
+      frames.delete(id)
+    },
+  })
+  client.apply(env.ctx, { minTileSize: 80 })
+  assert.equal(frames.size, 1)
+  env.dispose()
+  assert.deepEqual(cancelled, [1])
+  assert.equal(candidate.getAttribute(marker), null)
+})

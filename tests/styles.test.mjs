@@ -23,20 +23,20 @@ test('uses responsive defaults and resolved configuration overrides', () => {
 
 test('scopes wrapped tile styles and keeps extra controls in the corner', () => {
   const css = buildCss()
-  assert.ok(css.includes('> * > button:first-child {'))
+  assert.ok(css.includes('> * > button[data-dsh-grid-panel-launcher] {'))
   assert.ok(css.includes('> *:not(button)'))
   assert.ok(css.includes('flex: 1 1 auto'))
   assert.ok(!css.includes('> * > button {'))
-  assert.ok(css.includes('> * > button:first-child > span:first-child'))
+  assert.ok(css.includes('> * > button[data-dsh-grid-panel-launcher] > span:first-child'))
   // Top-aligned content keeps every icon on one line when a label wraps.
   assert.ok(css.includes('justify-content: flex-start'))
   assert.ok(css.includes('[data-slot="sidebar.panellist"] > :not(:first-child)'))
-  // Trailing count badges (e.g. forge review count) anchor to the top-right corner instead of flowing at the bottom.
-  assert.ok(css.includes('[data-slot="sidebar.panellist.trailing"]'))
-  assert.ok(css.includes('[data-slot-factory="sidebar.panel.trailing"]'))
+  // Trailing count badges anchor to the top-right whether the span itself holds the slot or wraps it.
+  assert.ok(css.includes('span:is([data-slot="sidebar.panellist.trailing"], [data-slot-factory="sidebar.panel.trailing"], :has([data-slot="sidebar.panellist.trailing"], [data-slot-factory="sidebar.panel.trailing"]))'))
   assert.ok(css.includes('right: 4px !important'))
-  assert.ok(css.includes('[data-slot="sidebar.panellist.trailing"] [data-wide]'))
-  assert.ok(css.includes('> * > button:not(:first-child),'))
+  assert.ok(!css.includes('opacity: 1 !important'))
+  assert.ok(css.includes('[data-slot="sidebar.panellist.trailing"] [data-wide]:not(:empty)'))
+  assert.ok(css.includes('> * > button:not([data-dsh-grid-panel-launcher]),'))
   assert.ok(css.includes('[data-dsh-grid-panel-overlay="corner"]'))
   // Tight 16 x 16 px hit box around the 14 px pin icon prevents accidental unpin clicks.
   assert.match(css, /width: 16px !important/)

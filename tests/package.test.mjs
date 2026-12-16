@@ -7,6 +7,7 @@ const root = new URL('../', import.meta.url)
 
 test('package registers a settings-serving host entry and web-only locale-injected bundle', async () => {
   const manifest = JSON.parse(await readFile(new URL('package.json', root), 'utf8'))
+  assert.equal(manifest.engines.dsh, '>=0.2.1-rc.5 <0.3.0-0 || >=0.3.0-rc.1 <0.4.0-0')
   assert.equal(manifest.dsh.bundle.patch, './cordis.patch.yml')
   assert.deepEqual(manifest.dsh.client, {
     platform: 'web',

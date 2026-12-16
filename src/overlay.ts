@@ -12,12 +12,19 @@ export interface OverlayDependencies {
 }
 
 /** Find oversized overlapping controls without depending on host class names. */
-export function findOverlayControls(cell: Element, tileButton: Element, deps: OverlayDependencies): Element[] {
+export function findOverlayControls(
+  cell: Element,
+  tileButton: Element,
+  deps: OverlayDependencies,
+  skip?: ReadonlySet<Element>,
+): Element[] {
+  const controls = Array.from(cell.querySelectorAll('button, [role="button"], a'))
+    .filter(control => control !== tileButton && !skip?.has(control))
+  if (controls.length === 0) return []
   const cellBox = deps.getBoundingClientRect(cell)
   const cellArea = cellBox.width * cellBox.height
   if (cellArea <= 0) return []
-  return Array.from(cell.querySelectorAll('button, [role="button"], a')).filter(control => {
-    if (control === tileButton) return false
+  return controls.filter(control => {
     // Only positioned controls can escape the tile's layout flow.
     const { position } = deps.getComputedStyle(control)
     if (position !== 'absolute' && position !== 'fixed') return false
