@@ -31,11 +31,16 @@ test('scopes wrapped tile styles and keeps extra controls in the corner', () => 
   // Top-aligned content keeps every icon on one line when a label wraps.
   assert.ok(css.includes('justify-content: flex-start'))
   assert.ok(css.includes('[data-slot="sidebar.panellist"] > :not(:first-child)'))
+  // Trailing count badges (e.g. forge review count) anchor to the top-right corner instead of flowing at the bottom.
+  assert.ok(css.includes('[data-slot="sidebar.panellist.trailing"]'))
+  assert.ok(css.includes('[data-slot-factory="sidebar.panel.trailing"]'))
+  assert.ok(css.includes('right: 4px !important'))
+  assert.ok(css.includes('[data-slot="sidebar.panellist.trailing"] [data-wide]'))
   assert.ok(css.includes('> * > button:not(:first-child),'))
   assert.ok(css.includes('[data-dsh-grid-panel-overlay="corner"]'))
-  assert.match(css, /width: 24px !important/)
-  assert.match(css, /height: 24px !important/)
-  assert.ok(!css.includes('opacity:'))
+  // Tight 16 x 16 px hit box around the 14 px pin icon prevents accidental unpin clicks.
+  assert.match(css, /width: 16px !important/)
+  assert.match(css, /height: 16px !important/)
   assert.ok(!css.includes('pointer-events:'))
   for (const selector of css.matchAll(/nav\[[^\]]+\]/g)) {
     assert.equal(selector[0], 'nav[data-dsh-grid-panel="wide"]')

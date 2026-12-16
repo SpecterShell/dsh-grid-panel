@@ -34,3 +34,23 @@ test('finds the best nav and breaks ties by vertical position', () => {
   assert.equal(findPanelNavigation({ querySelectorAll: () => [lower, upper] }), upper)
   assert.equal(findPanelNavigation({ querySelectorAll: () => [nav([])] }), null)
 })
+
+test('rejects ds-bot settings leftbar and non-panel navigations', () => {
+  const unlabeled = {
+    tagName: 'BUTTON',
+    getAttribute: name => name === 'aria-current' ? 'page' : null,
+    querySelector: selector => selector === ':scope > span' || selector === 'svg' ? {} : null,
+  }
+  // ds-bot settings nav has unlabeled buttons and non-launcher span children (thumb, headings, gaps).
+  const dsBotNav = nav([{ tagName: 'SPAN', querySelector: () => null }, unlabeled, unlabeled], 220, 60, 0)
+  assert.equal(panelNavigationScore(dsBotNav), -1)
+  assert.equal(findPanelNavigation({ querySelectorAll: () => [dsBotNav] }), null)
+
+  // Even without extra span children, unlabeled settings nav buttons are rejected.
+  assert.equal(panelNavigationScore(nav([unlabeled], 220, 60, 0)), -1)
+
+  // A nav hosting settings.* slots is rejected even if its buttons carry aria-label.
+  const settingsSlotNav = nav([button({ active: true })], 220, 60, 0)
+  settingsSlotNav.querySelector = selector => selector.includes('settings.') ? {} : null
+  assert.equal(panelNavigationScore(settingsSlotNav), -1)
+})

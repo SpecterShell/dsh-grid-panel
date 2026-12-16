@@ -36,6 +36,7 @@ nav[data-dsh-grid-panel="wide"] > * > button:first-child {
 }
 nav[data-dsh-grid-panel="wide"] > button,
 nav[data-dsh-grid-panel="wide"] > * > button:first-child {
+  position: relative;
   width: 100% !important;
   min-width: 0 !important;
   height: auto !important;
@@ -54,10 +55,11 @@ nav[data-dsh-grid-panel="wide"] > * > button:first-child > span:first-child {
   flex: 0 0 auto;
   overflow: visible;
 }
-/* Re-anchor extra slot children to the glyph. Nested SVG paths and
+/* Re-anchor extra slot children to the glyph (supports both direct 0.2.x
+   outlets and 0.3.x factory-wrapped outlets). Nested SVG paths and
    single-root icons retain their host layout. */
-nav[data-dsh-grid-panel="wide"] > button > span:first-child > [data-slot="sidebar.panellist"] > :not(:first-child),
-nav[data-dsh-grid-panel="wide"] > * > button:first-child > span:first-child > [data-slot="sidebar.panellist"] > :not(:first-child) {
+nav[data-dsh-grid-panel="wide"] > button > span:first-child [data-slot="sidebar.panellist"] > :not(:first-child),
+nav[data-dsh-grid-panel="wide"] > * > button:first-child > span:first-child [data-slot="sidebar.panellist"] > :not(:first-child) {
   position: absolute !important;
   top: -7px !important;
   right: auto !important;
@@ -66,11 +68,41 @@ nav[data-dsh-grid-panel="wide"] > * > button:first-child > span:first-child > [d
   margin: 0 !important;
   transform: none !important;
 }
+/* Anchor trailing panel badges (e.g. forge review count in
+   sidebar.panellist.trailing) to the top-right corner of the tile instead of
+   letting them flow at the bottom of the column. */
+nav[data-dsh-grid-panel="wide"] > button > span:has([data-slot="sidebar.panellist.trailing"], [data-slot-factory="sidebar.panel.trailing"]),
+nav[data-dsh-grid-panel="wide"] > * > button:first-child > span:has([data-slot="sidebar.panellist.trailing"], [data-slot-factory="sidebar.panel.trailing"]) {
+  position: absolute !important;
+  top: 4px !important;
+  right: 4px !important;
+  left: auto !important;
+  z-index: 1;
+  min-width: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  justify-content: flex-end !important;
+  opacity: 1 !important;
+}
+/* Wide-mode trailing count badges (like forge's [data-wide] count) render as
+   compact corner pills in the grid, matching the collapsed rail badge style. */
+nav[data-dsh-grid-panel="wide"] [data-slot="sidebar.panellist.trailing"] [data-wide] {
+  display: inline-block !important;
+  min-width: 14px !important;
+  padding: 0 3px !important;
+  border-radius: 999px !important;
+  background: var(--dsw-alias-state-business-primary) !important;
+  color: var(--dsw-alias-label-primary-foreground) !important;
+  font-size: 10px !important;
+  line-height: 14px !important;
+  text-align: center !important;
+}
 /* Labels wrap to two lines and break anywhere, so long panel names cannot
-   stretch the column. In middle alignment the label centers in the space
-   below the icon, keeping text middles on one line. */
-nav[data-dsh-grid-panel="wide"] > button > span:not(:first-child),
-nav[data-dsh-grid-panel="wide"] > * > button:first-child > span:not(:first-child) {
+   stretch the column. Exclude trailing badge containers so they stay anchored
+   at the corner. In middle alignment the label centers in the space below the
+   icon, keeping text middles on one line. */
+nav[data-dsh-grid-panel="wide"] > button > span:not(:first-child):not(:has([data-slot="sidebar.panellist.trailing"], [data-slot-factory="sidebar.panel.trailing"])),
+nav[data-dsh-grid-panel="wide"] > * > button:first-child > span:not(:first-child):not(:has([data-slot="sidebar.panellist.trailing"], [data-slot-factory="sidebar.panel.trailing"])) {
   display: -webkit-box !important;
   min-width: 0;
   max-width: 100%;
@@ -82,8 +114,8 @@ nav[data-dsh-grid-panel="wide"] > * > button:first-child > span:not(:first-child
   white-space: normal !important;
   overflow-wrap: anywhere;
 }${config.labelAlign === 'middle' ? `
-nav[data-dsh-grid-panel="wide"] > button > span:not(:first-child),
-nav[data-dsh-grid-panel="wide"] > * > button:first-child > span:not(:first-child) {
+nav[data-dsh-grid-panel="wide"] > button > span:not(:first-child):not(:has([data-slot="sidebar.panellist.trailing"], [data-slot-factory="sidebar.panel.trailing"])),
+nav[data-dsh-grid-panel="wide"] > * > button:first-child > span:not(:first-child):not(:has([data-slot="sidebar.panellist.trailing"], [data-slot-factory="sidebar.panel.trailing"])) {
   margin-block: auto;
 }` : ''}
 @media (max-width: 720px) {
@@ -97,21 +129,30 @@ nav[data-dsh-grid-panel="wide"] > * > button:first-child > span:not(:first-child
     transition: none !important;
   }
 }
-/* Extra row buttons and guarded overlays share the same 24 x 24 px corner
-   box, pinned top-left so it never collides with the badge at the top
-   right of the glyph. The tile center stays a launcher target. */
+/* Extra row buttons (such as the unpin control) and guarded overlays share a
+   tight 16 x 16 px corner box pinned top-left around the 14 px icon so users
+   do not accidentally click the pin button outside the icon, and it never
+   collides with badges at the top right. */
 nav[data-dsh-grid-panel="wide"] > * > button:not(:first-child),
 nav[data-dsh-grid-panel="wide"] [data-dsh-grid-panel-overlay="corner"] {
   position: absolute !important;
-  top: 2px !important;
+  top: 3px !important;
   right: auto !important;
-  left: 2px !important;
-  width: 24px !important;
-  height: 24px !important;
+  left: 3px !important;
+  width: 16px !important;
+  height: 16px !important;
   min-width: 0 !important;
   min-height: 0 !important;
   padding: 0 !important;
+  margin: 0 !important;
+  border: 0 !important;
+  line-height: 1 !important;
   z-index: 2;
+}
+nav[data-dsh-grid-panel="wide"] > * > button:not(:first-child) > svg,
+nav[data-dsh-grid-panel="wide"] [data-dsh-grid-panel-overlay="corner"] > svg {
+  display: block;
+  flex: none;
 }
 `
 }
