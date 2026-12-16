@@ -82,17 +82,31 @@ export function navigationMode(nav: Element) {
 }
 
 /**
- * Choose one best structural match so unrelated application navs stay
- * untouched. A candidate needs the base score of 6 plus at least one
- * two-point signal, and ties break toward the navigation nearest the top.
+ * Single-pass scan over `<nav>` elements returning the best in-bounds panel
+ * navigation (`candidate`) alongside structurally trusted explicit-slot
+ * sidebars (`observable`, `observableAll`) without redundant DOM queries.
  */
-export function findPanelNavigation(root: ParentNode = document): HTMLElement | null {
+export function scanPanelNavigations(root: ParentNode = document): {
+  candidate: HTMLElement | null
+  observable: HTMLElement | null
+  observableAll: HTMLElement[]
+} {
   let bestNav: Element | null = null
   let bestScore = 7
   let bestTop = Infinity
+  let bestObservable: Element | null = null
+  let bestObservableScore = 7
+  const observableAll: HTMLElement[] = []
   for (const nav of root.querySelectorAll?.('nav') ?? []) {
     const score = panelNavigationStructureScore(nav)
     if (score < 8) continue
+    if (hasExplicitSidebarSlot(nav)) {
+      observableAll.push(nav as HTMLElement)
+      if (score > bestObservableScore) {
+        bestObservable = nav
+        bestObservableScore = score
+      }
+    }
     const rect = nav.getBoundingClientRect()
     if (!isWithinSidebarBounds(rect)) continue
     const top = rect.top ?? Infinity
@@ -102,24 +116,18 @@ export function findPanelNavigation(root: ParentNode = document): HTMLElement | 
       bestTop = top
     }
   }
-  return bestNav as HTMLElement | null
+  return {
+    candidate: bestNav as HTMLElement | null,
+    observable: bestObservable as HTMLElement | null,
+    observableAll,
+  }
 }
 
 /**
- * Find the best structurally trusted sidebar navigation (carrying explicit
- * host sidebar slots) regardless of current viewport bounds, so an initially
- * hidden (0 px) or oversized (> 420 px) sidebar can be observed for resize.
+ * Choose one best structural match so unrelated application navs stay
+ * untouched. A candidate needs the base score of 6 plus at least one
+ * two-point signal, and ties break toward the navigation nearest the top.
  */
-export function findObservablePanelNavigation(root: ParentNode = document): HTMLElement | null {
-  let bestNav: Element | null = null
-  let bestScore = 7
-  for (const nav of root.querySelectorAll?.('nav') ?? []) {
-    if (!hasExplicitSidebarSlot(nav)) continue
-    const score = panelNavigationStructureScore(nav)
-    if (score > bestScore) {
-      bestNav = nav
-      bestScore = score
-    }
-  }
-  return bestNav as HTMLElement | null
+export function findPanelNavigation(root: ParentNode = document): HTMLElement | null {
+  return scanPanelNavigations(root).candidate
 }

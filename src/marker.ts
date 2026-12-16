@@ -8,11 +8,10 @@
  * layouts. Disposal removes every attribute the markers added.
  */
 import {
-  findObservablePanelNavigation,
-  findPanelNavigation,
   isWithinSidebarBounds,
   launcherButtons,
   panelNavigationStructureScore,
+  scanPanelNavigations,
 } from './detect.ts'
 import { findOverlayControls } from './overlay.ts'
 
@@ -48,6 +47,7 @@ function closestNav(node: Node | null | undefined): Element | null {
 export function observeNavigation() {
   let current: Element | null = null
   let resizeObserver: ResizeObserver | null = null
+  const observedNavs = new Set<Element>()
   let scheduled = false
   let pendingFrame: number | null = null
   let needsFullScan = true
@@ -71,16 +71,28 @@ export function observeNavigation() {
       current.removeAttribute(ATTRIBUTE)
     }
   }
+  const syncResizeTargets = (extra: readonly Element[] = []) => {
+    const desired = new Set<Element>(extra)
+    if (current !== null) desired.add(current)
+    const unchanged = desired.size === observedNavs.size
+      && [...desired].every(nav => observedNavs.has(nav))
+    if (unchanged) return
+    resizeObserver?.disconnect()
+    resizeObserver = null
+    observedNavs.clear()
+    if (desired.size === 0) return
+    resizeObserver = new ResizeObserver(() => schedule(true))
+    for (const nav of desired) {
+      resizeObserver.observe(nav)
+      observedNavs.add(nav)
+    }
+  }
   const unmark = () => {
     deactivate()
     resizeObserver?.disconnect()
     resizeObserver = null
+    observedNavs.clear()
     current = null
-  }
-  const attach = (nav: Element) => {
-    current = nav
-    resizeObserver = new ResizeObserver(() => schedule(false))
-    resizeObserver.observe(nav)
   }
   const mark = () => {
     scheduled = false
@@ -93,34 +105,34 @@ export function observeNavigation() {
 
     const currentInvalid = !isConnectedElement(current) || panelNavigationStructureScore(current) < 8
     if (fullScan || currentInvalid) {
-      const candidate = findPanelNavigation()
+      const { candidate, observable, observableAll } = scanPanelNavigations()
       if (candidate !== null) {
         if (candidate !== current) {
-          unmark()
-          attach(candidate)
+          deactivate()
+          current = candidate
         }
+        syncResizeTargets(observableAll)
+      } else if (observable !== null) {
+        if (observable !== current) {
+          deactivate()
+          current = observable
+        }
+        syncResizeTargets(observableAll)
+        // Keep observing structurally trusted sidebars that are temporarily
+        // hidden (0 px) or oversized (>= 420 px) without applying grid styles.
+        deactivate()
+        return
+      } else if (
+        !currentInvalid
+        && current !== null
+        && Array.from<Element>(document.querySelectorAll?.('nav') ?? []).includes(current)
+      ) {
+        // Keep observing a previously matched sidebar that resized out of bounds
+        // so resizing back below 420 px restores grid layout without a DOM mutation.
+        syncResizeTargets(observableAll)
+        deactivate()
+        return
       } else {
-        const observable = findObservablePanelNavigation()
-        if (observable !== null) {
-          if (observable !== current) {
-            unmark()
-            attach(observable)
-          }
-          // Keep observing a structurally trusted sidebar that is temporarily
-          // hidden (0 px) or oversized (>= 420 px) without applying grid styles.
-          deactivate()
-          return
-        }
-        if (
-          !currentInvalid
-          && current !== null
-          && Array.from<Element>(document.querySelectorAll?.('nav') ?? []).includes(current)
-        ) {
-          // Keep observing a previously matched sidebar that resized out of bounds
-          // so resizing back below 420 px restores grid layout without a DOM mutation.
-          deactivate()
-          return
-        }
         unmark()
         return
       }

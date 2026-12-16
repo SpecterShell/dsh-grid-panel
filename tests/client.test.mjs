@@ -431,11 +431,44 @@ test('unrelated body mutations do not rescan when no sidebar nav exists after in
   }
   const client = await loadClient(t, env.globals)
   await client.apply(env.ctx)
-  assert.equal(scans, 2, 'initial scan checks findPanelNavigation and findObservablePanelNavigation once')
+  assert.equal(scans, 1, 'initial scan queries navs once')
 
   const chatNode = { tagName: 'DIV', querySelector: () => null, closest: () => null }
   env.observers[0].callback([{ target: chatNode, addedNodes: [chatNode], removedNodes: [] }])
   await Promise.resolve()
-  assert.equal(scans, 2, 'unrelated mutations while current is null must not rescan')
+  assert.equal(scans, 1, 'unrelated mutations while current is null must not rescan')
+  env.dispose()
+})
+
+test('pure resize across multiple navs switches to higher-scoring sidebar and fails over on hide', async t => {
+  let widthA = 280
+  let widthB = 0
+  const navA = nav([button()], widthA)
+  navA.isConnected = true
+  navA.getBoundingClientRect = () => ({ left: 12, top: 180, width: widthA, height: 60 })
+  const navB = nav([button()], widthB)
+  navB.isConnected = true
+  navB.querySelector = sel => (sel.includes('sidebar.panellist') ? {} : null)
+  navB.getBoundingClientRect = () => ({ left: 12, top: 180, width: widthB, height: 60 })
+  const env = environment(navA)
+  env.globals.document.querySelectorAll = () => [navA, navB]
+  const client = await loadClient(t, env.globals)
+  await client.apply(env.ctx)
+  assert.equal(navA.getAttribute(marker), 'wide')
+  assert.equal(navB.getAttribute(marker), null)
+
+  // B expands from 0 -> 300 with no DOM mutations: must switch from A to higher-scoring B.
+  widthB = 300
+  env.observers[1].callback()
+  await Promise.resolve()
+  assert.equal(navB.getAttribute(marker), 'wide')
+  assert.equal(navA.getAttribute(marker), null)
+
+  // B collapses back to 0 with no DOM mutations: must fail over back to A.
+  widthB = 0
+  env.observers[1].callback()
+  await Promise.resolve()
+  assert.equal(navA.getAttribute(marker), 'wide')
+  assert.equal(navB.getAttribute(marker), null)
   env.dispose()
 })
