@@ -470,5 +470,29 @@ test('pure resize across multiple navs switches to higher-scoring sidebar and fa
   await Promise.resolve()
   assert.equal(navA.getAttribute(marker), 'wide')
   assert.equal(navB.getAttribute(marker), null)
+
+  // Non-explicit higher-scoring navA (score 11) temporarily grows past 420 -> switches to B (score 10),
+  // then navA shrinks back to 280 without DOM mutations -> must switch back to A.
+  const pageBtn = { ...button(), getAttribute: name => (name === 'aria-label' ? 'Panel' : name === 'aria-current' ? 'page' : null) }
+  navA.children = [pageBtn]
+  const plainBBtn = { tagName: 'BUTTON', getAttribute: () => null, querySelector: () => null }
+  navB.children = [plainBBtn]
+  widthA = 280
+  widthB = 300
+  env.observers[0].callback([{ target: navA, addedNodes: [pageBtn], removedNodes: [] }])
+  await Promise.resolve()
+  assert.equal(navA.getAttribute(marker), 'wide')
+
+  widthA = 450
+  env.observers[1].callback()
+  await Promise.resolve()
+  assert.equal(navB.getAttribute(marker), 'wide')
+  assert.equal(navA.getAttribute(marker), null)
+
+  widthA = 280
+  env.observers[1].callback()
+  await Promise.resolve()
+  assert.equal(navA.getAttribute(marker), 'wide')
+  assert.equal(navB.getAttribute(marker), null)
   env.dispose()
 })

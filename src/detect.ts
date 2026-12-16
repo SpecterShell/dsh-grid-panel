@@ -100,8 +100,8 @@ export function scanPanelNavigations(root: ParentNode = document): {
   for (const nav of root.querySelectorAll?.('nav') ?? []) {
     const score = panelNavigationStructureScore(nav)
     if (score < 8) continue
+    observableAll.push(nav as HTMLElement)
     if (hasExplicitSidebarSlot(nav)) {
-      observableAll.push(nav as HTMLElement)
       if (score > bestObservableScore) {
         bestObservable = nav
         bestObservableScore = score
