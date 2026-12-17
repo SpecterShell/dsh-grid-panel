@@ -116,26 +116,31 @@ test('invalid caller config cannot inject CSS', async t => {
   env.dispose()
 })
 
-test('navigation replacement moves markers and disconnects the old resize observer', async t => {
+test('navigation replacement moves markers and diffs the shared resize observer', async t => {
   const first = nav([button()])
   first.setAttribute('aria-description', 'First')
   const second = nav([button()])
   const env = environment(first)
   const client = await loadClient(t, env.globals)
   await client.apply(env.ctx)
-  const firstResize = env.observers[1]
+  const sharedResize = env.observers[1]
+  assert.ok(sharedResize.observed.has(first))
   env.setCandidate(second)
   env.observers[0].callback()
   await Promise.resolve()
   assert.equal(first.getAttribute(marker), null)
   assert.equal(first.getAttribute('aria-description'), 'First')
-  assert.ok(firstResize.disconnected)
+  assert.equal(env.observers.length, 2, 'reuses a single ResizeObserver across target switches')
+  assert.ok(!sharedResize.observed.has(first), 'unobserves old nav target')
+  assert.ok(sharedResize.observed.has(second), 'observes replacement nav target')
   assert.equal(second.getAttribute(marker), 'wide')
   env.setCandidate(null)
   env.observers[0].callback()
   await Promise.resolve()
   assert.equal(second.getAttribute(marker), null)
+  assert.equal(sharedResize.observed.size, 0)
   env.dispose()
+  assert.ok(sharedResize.disconnected)
 })
 
 test('overlay markers persist after containment, clear in rail mode, and restore on expansion', async t => {
@@ -494,5 +499,621 @@ test('pure resize across multiple navs switches to higher-scoring sidebar and fa
   await Promise.resolve()
   assert.equal(navA.getAttribute(marker), 'wide')
   assert.equal(navB.getAttribute(marker), null)
+  env.dispose()
+})
+
+function createConfigFormsFixture(initialServed, initialSnapshots) {
+  let served = new Set(initialServed)
+  const servedListeners = new Set()
+  const scopes = new Map()
+  const ensureScope = ns => {
+    if (!scopes.has(ns)) {
+      let snapshot = initialSnapshots[ns] ?? { status: 'loading', value: undefined, base: undefined, user: undefined, writable: true, revision: 0 }
+      const listeners = new Set()
+      scopes.set(ns, {
+        getSnapshot: () => snapshot,
+        subscribe: listener => {
+          listeners.add(listener)
+          return () => listeners.delete(listener)
+        },
+        setSnapshot(next) {
+          snapshot = next
+          for (const listener of [...listeners]) listener()
+        },
+        listenerCount: () => listeners.size,
+      })
+    }
+    return scopes.get(ns)
+  }
+  const configForms = {
+    get: ns => ensureScope(ns),
+    whileServed(namespaces, register) {
+      let off
+      const sync = () => {
+        const matched = namespaces.some(ns => served.has(ns))
+        if (matched && off === undefined) off = register(new Set(served))
+        else if (!matched && off !== undefined) {
+          off()
+          off = undefined
+        }
+      }
+      servedListeners.add(sync)
+      sync()
+      return () => {
+        servedListeners.delete(sync)
+        off?.()
+        off = undefined
+      }
+    },
+  }
+  return {
+    configForms,
+    scope: ensureScope,
+    setServed(next) {
+      served = new Set(next)
+      for (const listener of [...servedListeners]) listener()
+    },
+  }
+}
+
+test('disposing before HTTP config completes aborts fetch, ignores late response, and cleanly reinstalls', async t => {
+  const candidate = nav([button()])
+  const env = environment(candidate)
+  let resolveFetch
+  let aborted = false
+  const fetch = (_path, init) => new Promise(resolve => {
+    init?.signal?.addEventListener('abort', () => { aborted = true })
+    resolveFetch = resolve
+  })
+  const client = await loadClient(t, { ...env.globals, fetch, AbortController })
+  const pending = client.apply(env.ctx)
+  // Effects mount synchronously before HTTP finishes.
+  assert.equal(env.styles.length, 1)
+  assert.match(env.styles[0].textContent, /min-tile: 76px/)
+  env.dispose()
+  assert.ok(aborted, 'disposal aborts in-flight HTTP fetch')
+  resolveFetch({ ok: true, json: async () => ({ minTileSize: 120 }) })
+  await pending
+  assert.ok(env.styles[0].removed)
+  assert.ok(!env.styles[0].textContent.includes('120px'), 'late HTTP response must not mutate disposed style')
+
+  // Reinstalling after early disposal works cleanly.
+  const client2 = await loadClient(t, { ...env.globals, fetch: async () => ({ ok: true, json: async () => ({ minTileSize: 96 }) }), AbortController })
+  await client2.apply(env.ctx)
+  assert.equal(env.styles.length, 2)
+  assert.match(env.styles[1].textContent, /min-tile: 96px/)
+  env.dispose()
+})
+
+test('live configForms updates apply without reload, beat delayed HTTP, ignore drafts, and handle namespace transitions', async t => {
+  const candidate = nav([button()])
+  const env = environment(candidate)
+  const forms = createConfigFormsFixture(['include:dsh-grid-panel'], {
+    'include:dsh-grid-panel': {
+      status: 'ready',
+      value: { minTileSize: 104, compactTileSize: 72, gap: 6, labelAlign: 'top' },
+      writable: true,
+      revision: 1,
+    },
+  })
+  // Note: no `slots` on ctx — proves live settings work outside the Plugins page!
+  env.ctx.configForms = forms.configForms
+  let resolveHttp
+  const fetch = () => new Promise(resolve => { resolveHttp = resolve })
+  const client = await loadClient(t, { ...env.globals, fetch, AbortController })
+  const pending = client.apply(env.ctx)
+
+  // Already-ready committed snapshot applies immediately without waiting for HTTP.
+  assert.match(env.styles[0].textContent, /min-tile: 104px/)
+  assert.match(env.styles[0].textContent, /gap: 6px/)
+  assert.ok(!env.styles[0].textContent.includes('margin-block'))
+
+  // A delayed stale HTTP response must NOT overwrite live committed config.
+  resolveHttp?.({ ok: true, json: async () => ({ minTileSize: 88, gap: 2 }) })
+  await pending
+  assert.match(env.styles[0].textContent, /min-tile: 104px/)
+
+  // Committed save updates CSS immediately.
+  forms.scope('include:dsh-grid-panel').setSnapshot({
+    status: 'ready',
+    value: { minTileSize: 112, compactTileSize: 70, gap: 10, labelAlign: 'middle' },
+    writable: true,
+    revision: 2,
+  })
+  assert.match(env.styles[0].textContent, /min-tile: 112px/)
+  assert.match(env.styles[0].textContent, /gap: 10px/)
+  assert.match(env.styles[0].textContent, /margin-block: auto/)
+
+  // Previously ready controller becoming unavailable retains last-known-good layout.
+  forms.scope('include:dsh-grid-panel').setSnapshot({
+    status: 'unavailable',
+    value: undefined,
+    writable: false,
+    revision: 2,
+  })
+  assert.match(env.styles[0].textContent, /min-tile: 112px/)
+
+  // Direct namespace transition (no empty gap!) disposes old subscription and subscribes to new namespace.
+  forms.scope('dsh-grid-panel').setSnapshot({
+    status: 'ready',
+    value: { minTileSize: 92, compactTileSize: 64, gap: 4, labelAlign: 'top' },
+    writable: true,
+    revision: 3,
+  })
+  forms.setServed(['dsh-grid-panel'])
+  assert.equal(forms.scope('include:dsh-grid-panel').listenerCount(), 0)
+  assert.match(env.styles[0].textContent, /min-tile: 92px/)
+
+  env.dispose()
+  assert.equal(forms.scope('dsh-grid-panel').listenerCount(), 0)
+})
+
+test('namespace transition to loading controller resets HTTP suppression while keeping last CSS until HTTP settles', async t => {
+  const candidate = nav([button()])
+  const env = environment(candidate)
+  const forms = createConfigFormsFixture(['include:dsh-grid-panel'], {
+    'include:dsh-grid-panel': {
+      status: 'ready',
+      value: { minTileSize: 108, compactTileSize: 72, gap: 6, labelAlign: 'top' },
+      writable: true,
+      revision: 1,
+    },
+    'dsh-grid-panel': {
+      status: 'loading',
+      value: undefined,
+      writable: true,
+      revision: 0,
+    },
+  })
+  env.ctx.configForms = forms.configForms
+  let resolveHttp
+  const fetch = () => new Promise(resolve => { resolveHttp = resolve })
+  const client = await loadClient(t, { ...env.globals, fetch, AbortController })
+  const pending = client.apply(env.ctx)
+
+  // Controller A is ready and rendered.
+  assert.match(env.styles[0].textContent, /min-tile: 108px/)
+
+  // Direct transition to loading Controller B keeps A's rendered CSS for now
+  // (no flash back to defaults), but releases HTTP suppression for B.
+  forms.setServed(['dsh-grid-panel'])
+  assert.match(env.styles[0].textContent, /min-tile: 108px/)
+
+  // Delayed HTTP now completes while B is still loading -> HTTP config applies!
+  resolveHttp?.({ ok: true, json: async () => ({ minTileSize: 88, gap: 3 }) })
+  await pending
+  assert.match(env.styles[0].textContent, /min-tile: 88px/)
+  assert.match(env.styles[0].textContent, /gap: 3px/)
+
+  // When B later becomes ready, B's committed value supersedes HTTP.
+  forms.scope('dsh-grid-panel').setSnapshot({
+    status: 'ready',
+    value: { minTileSize: 120, compactTileSize: 76, gap: 8, labelAlign: 'middle' },
+    writable: true,
+    revision: 2,
+  })
+  assert.match(env.styles[0].textContent, /min-tile: 120px/)
+  env.dispose()
+})
+
+test('namespace disappearance during pending HTTP preserves committed layout against stale HTTP response (P1-01)', async t => {
+  const candidate = nav([button()])
+  const env = environment(candidate)
+  let resolveFetch
+  const fetchPromise = new Promise(resolve => { resolveFetch = resolve })
+  const forms = createConfigFormsFixture(['include:dsh-grid-panel'], {
+    'include:dsh-grid-panel': {
+      status: 'ready',
+      value: { minTileSize: 104, compactTileSize: 70, gap: 6, labelAlign: 'middle' },
+      writable: true,
+      revision: 1,
+    },
+  })
+  env.ctx.configForms = forms.configForms
+
+  const client = await loadClient(t, {
+    ...env.globals,
+    fetch: () => fetchPromise,
+    AbortController,
+  })
+  const ready = client.apply(env.ctx)
+  assert.match(env.styles[0].textContent, /min-tile: 104px/)
+
+  // User saves committed setting 112px while HTTP is still in flight.
+  forms.scope('include:dsh-grid-panel').setSnapshot({
+    status: 'ready',
+    value: { minTileSize: 112, compactTileSize: 70, gap: 6, labelAlign: 'middle' },
+    writable: true,
+    revision: 2,
+  })
+  assert.match(env.styles[0].textContent, /min-tile: 112px/)
+
+  // Host stops serving namespace A (empty served set) before delayed HTTP settles.
+  forms.setServed([])
+  await Promise.resolve()
+  assert.match(env.styles[0].textContent, /min-tile: 112px/, 'committed CSS survives namespace disappearance')
+
+  // Delayed stale HTTP (88px) finally arrives: MUST NOT overwrite committed 112px!
+  resolveFetch({ ok: true, json: async () => ({ minTileSize: 88 }) })
+  await ready
+  assert.match(env.styles[0].textContent, /min-tile: 112px/, 'stale HTTP must not clobber committed settings after namespace disappears')
+  env.dispose()
+})
+
+test('simultaneous removal of multiple served namespaces preserves committed layout while single-namespace fallback still works (P2-05)', async t => {
+  // Case 1: Both aliases served (A ready=112, B loading), then BOTH removed simultaneously -> 112px survives delayed HTTP 88px!
+  {
+    const candidate = nav([button()])
+    const env = environment(candidate)
+    let resolveFetch
+    const fetchPromise = new Promise(resolve => { resolveFetch = resolve })
+    const forms = createConfigFormsFixture(['include:dsh-grid-panel', 'dsh-grid-panel'], {
+      'include:dsh-grid-panel': { status: 'ready', value: { minTileSize: 112 }, writable: true, revision: 1 },
+      'dsh-grid-panel': { status: 'loading', value: undefined, writable: true, revision: 0 },
+    })
+    env.ctx.configForms = forms.configForms
+    const client = await loadClient(t, { ...env.globals, fetch: () => fetchPromise, AbortController })
+    const ready = client.apply(env.ctx)
+    assert.match(env.styles[0].textContent, /min-tile: 112px/)
+
+    forms.setServed([])
+    await Promise.resolve()
+    resolveFetch({ ok: true, json: async () => ({ minTileSize: 88 }) })
+    await ready
+    assert.match(env.styles[0].textContent, /min-tile: 112px/, 'simultaneous removal must not transiently attach loading fallback B')
+    env.dispose()
+  }
+
+  // Case 2: Both aliases served (A ready=112, B ready=96), then ONLY A is removed -> falls back cleanly to B (96px)!
+  {
+    const candidate = nav([button()])
+    const env = environment(candidate)
+    const forms = createConfigFormsFixture(['include:dsh-grid-panel', 'dsh-grid-panel'], {
+      'include:dsh-grid-panel': { status: 'ready', value: { minTileSize: 112 }, writable: true, revision: 1 },
+      'dsh-grid-panel': { status: 'ready', value: { minTileSize: 96 }, writable: true, revision: 1 },
+    })
+    env.ctx.configForms = forms.configForms
+    const client = await loadClient(t, { ...env.globals, fetch: async () => ({ ok: true, json: async () => ({ minTileSize: 80 }) }), AbortController })
+    await client.apply(env.ctx)
+    assert.match(env.styles[0].textContent, /min-tile: 112px/)
+
+    forms.setServed(['dsh-grid-panel'])
+    await Promise.resolve()
+    assert.match(env.styles[0].textContent, /min-tile: 96px/, 'removing A while B remains served falls back to B')
+    env.dispose()
+  }
+})
+
+test('explicit options stay authoritative and touch neither HTTP, configForms, nor slots', async t => {
+  const candidate = nav([button()])
+  const env = environment(candidate)
+  let whileServedCalls = 0
+  let getCalls = 0
+  let slotRegisterCalls = 0
+  let fetchCalls = 0
+  env.ctx.configForms = {
+    whileServed() {
+      whileServedCalls += 1
+      return () => {}
+    },
+    get() {
+      getCalls += 1
+      throw new Error('must not call configForms.get')
+    },
+  }
+  env.ctx.slots = {
+    register() {
+      slotRegisterCalls += 1
+      return () => {}
+    },
+  }
+  const client = await loadClient(t, {
+    ...env.globals,
+    fetch: () => {
+      fetchCalls += 1
+      assert.fail('must not fetch')
+    },
+  })
+  assert.equal(client.apply(env.ctx, { minTileSize: 84 }), undefined)
+  assert.match(env.styles[0].textContent, /min-tile: 84px/)
+  assert.equal(whileServedCalls, 0)
+  assert.equal(getCalls, 0)
+  assert.equal(slotRegisterCalls, 0)
+  assert.equal(fetchCalls, 0)
+  env.dispose()
+})
+
+test('real DSH 0.3.0-rc.2 ConfigForms + SettingsFormModel proof: ready, save, failed save, draft discard, namespace replacement, unavailable', async t => {
+  const { existsSync, readFileSync } = await import('node:fs')
+  const { execFileSync } = await import('node:child_process')
+  const { stripTypeScriptTypes } = await import('node:module')
+  const { join } = await import('node:path')
+  const { pathToFileURL } = await import('node:url')
+  const vm = await import('node:vm')
+
+  let dshRoot = process.env.DSH_PACKAGE_ROOT
+  if (!dshRoot && process.env.APPDATA) {
+    const winGlobal = join(process.env.APPDATA, 'npm', 'node_modules', '@deepseek-ai', 'dsh')
+    if (existsSync(join(winGlobal, 'package.json'))) dshRoot = winGlobal
+  }
+  if (!dshRoot) {
+    try {
+      const npmRoot = process.platform === 'win32'
+        ? execFileSync('cmd.exe', ['/d', '/s', '/c', 'npm root -g'], { encoding: 'utf8' }).trim()
+        : execFileSync('npm', ['root', '-g'], { encoding: 'utf8' }).trim()
+      const candidateRoot = join(npmRoot, '@deepseek-ai', 'dsh')
+      if (existsSync(join(candidateRoot, 'package.json'))) dshRoot = candidateRoot
+    } catch { /* ignored */ }
+  }
+  const uiSettingsBundle = dshRoot && join(dshRoot, 'node_modules', '@deepseek-ai', 'dsh-client-ui-settings', 'lib', 'client.js')
+  const formModelSource = dshRoot && join(dshRoot, 'node_modules', '@deepseek-ai', 'dsh-client-ui-primitives', 'src', 'client', 'settings-form', 'form-model.ts')
+  const cordisPath = dshRoot && join(dshRoot, 'node_modules', '@deepseek-ai', 'cordis', 'lib', 'index.js')
+  const dshPkgPath = dshRoot && join(dshRoot, 'package.json')
+  if (!dshPkgPath || !existsSync(dshPkgPath) || !uiSettingsBundle || !existsSync(uiSettingsBundle) || !existsSync(formModelSource) || !existsSync(cordisPath)) {
+    if (process.env.REQUIRE_DSH_HOST === '1' || process.env.DSH_PACKAGE_ROOT) {
+      assert.fail(`Required @deepseek-ai/dsh host packages not found under ${dshRoot ?? '(unset)'}`)
+    }
+    t.skip('Installed @deepseek-ai/dsh 0.3.0-rc.2 client packages not found')
+    return
+  }
+  const dshManifest = JSON.parse(readFileSync(dshPkgPath, 'utf8'))
+  assert.equal(
+    dshManifest.version,
+    '0.3.0-rc.2',
+    `Expected exact @deepseek-ai/dsh@0.3.0-rc.2 host, found ${dshManifest.version}`,
+  )
+
+  const cordis = await import(pathToFileURL(cordisPath).href)
+  const schemastery = await import('@deepseek-ai/schemastery')
+  const createSnapshotStore = (init) => {
+    let state = init
+    const listeners = new Set()
+    return {
+      getSnapshot: () => state,
+      subscribe: listener => {
+        listeners.add(listener)
+        return () => listeners.delete(listener)
+      },
+      set: next => {
+        if (Object.is(state, next)) return
+        state = next
+        for (const listener of [...listeners]) listener()
+      },
+      update: fn => {
+        const draft = { ...state }
+        fn(draft)
+        state = draft
+        for (const listener of [...listeners]) listener()
+      },
+    }
+  }
+  const reactStub = {
+    createElement: () => ({}),
+    forwardRef: x => x,
+    memo: x => x,
+    createContext: () => ({ Provider: () => null }),
+    useContext: () => ({}),
+    useEffect: () => {},
+    useState: v => [v, () => {}],
+    useRef: v => ({ current: v }),
+    useMemo: f => f(),
+    useCallback: f => f,
+    useSyncExternalStore: () => {},
+  }
+  let uiSettingsDef
+  vm.runInNewContext(readFileSync(uiSettingsBundle, 'utf8'), {
+    window: { __ModuleLoader__: { load: value => { uiSettingsDef = value } } },
+    globalThis, console, Promise, Set, Map, WeakMap, URL, structuredClone, queueMicrotask, setTimeout, clearTimeout,
+  })
+  const uiSettings = uiSettingsDef.factory(name => {
+    if (name === 'react') return reactStub
+    if (name === 'react/jsx-runtime') return { jsx: () => ({}), jsxs: () => ({}), Fragment: Symbol('Fragment') }
+    if (name === '@deepseek-ai/cordis') return cordis
+    if (name === '@deepseek-ai/dsh-client-ui-primitives') return {}
+    if (name === '@deepseek-ai/dsh-client-store') return { createSnapshotStore }
+    if (name === '@deepseek-ai/schemastery') return { __esModule: true, ...schemastery, default: schemastery.default }
+    throw new Error(`unexpected ui-settings require: ${name}`)
+  })
+
+  // Load real rc.2 SettingsFormModel via Node's built-in type stripper.
+  const formModelText = readFileSync(formModelSource, 'utf8')
+    .replace(
+      /constructor\(\s*private readonly scope: SettingsFormScope<T>,/u,
+      'private readonly scope!: SettingsFormScope<T>;\n  constructor(scope: SettingsFormScope<T>,',
+    )
+    .replace(
+      'this.specs = new Map(specs.map(spec => [spec.field, spec]))',
+      'this.scope = scope; this.specs = new Map(specs.map(spec => [spec.field, spec]))',
+    )
+  const stripped = stripTypeScriptTypes(formModelText, { mode: 'strip' })
+    .replace(/import\s+\{[^}]*\}\s+from\s+['"]@deepseek-ai\/dsh-client-store['"];?/u, '')
+    .replace(/\bexport\s+/gu, '')
+  const formModelExports = vm.runInNewContext(
+    `${stripped}\n;({ SettingsFormModel, settingsNumberField })`,
+    { createSnapshotStore, Promise, Set, Map, Object, Array, Number, String, JSON, structuredClone },
+  )
+  const { SettingsFormModel, settingsNumberField } = formModelExports
+
+  let revision = 1
+  let currentValue = { minTileSize: 100, compactTileSize: 70, gap: 6, labelAlign: 'middle' }
+  let activeNs = 'include:dsh-grid-panel'
+  let failNextWrite = false
+  let serveNamespace = true
+  const { Config: HostConfig } = await import('../lib/index.js')
+  const wireSchema = HostConfig.toJSON()
+  const makeNamespaceView = () => ({
+    ns: activeNs,
+    revision,
+    schema: wireSchema,
+    value: { ...currentValue },
+    base: { minTileSize: 76, compactTileSize: 62, gap: 8, labelAlign: 'middle' },
+    user: { ...currentValue },
+  })
+  const makeView = () => ({
+    writable: true,
+    hasDocument: true,
+    namespaces: serveNamespace ? [makeNamespaceView()] : [],
+  })
+
+  const remoteListeners = new Map()
+  const host = new cordis.Context()
+  t.after(() => host.fiber.dispose())
+  host.provide('locale', {
+    register: () => () => {},
+    bind: () => key => key,
+    subscribe: () => () => {},
+  })
+  host.provide('slots', {
+    register: () => () => {},
+  })
+  const remoteSettings = {
+    describe: async () => ({ ok: true, value: makeView() }),
+    mutate: async (ns, ops) => {
+      if (failNextWrite || ns !== activeNs) {
+        return { ok: false, error: { message: 'Simulated write refusal' } }
+      }
+      for (const op of ops) {
+        if (op.op === 'set' && op.path.length === 1) currentValue = { ...currentValue, [op.path[0]]: op.value }
+      }
+      revision += 1
+      return { ok: true, value: makeNamespaceView() }
+    },
+  }
+  host.provide('remote', {
+    $on(event, fn) {
+      let set = remoteListeners.get(event)
+      if (!set) {
+        set = new Set()
+        remoteListeners.set(event, set)
+      }
+      set.add(fn)
+      return () => set.delete(fn)
+    },
+    settings: remoteSettings,
+  })
+  host.provide('remote.settings', remoteSettings)
+  const emitRemote = async (event, ...args) => {
+    for (const fn of [...(remoteListeners.get(event) ?? [])]) {
+      await fn(...args)
+    }
+  }
+
+  // Mount the real rc.2 ui-settings client plugin so it provides real `host.configForms`.
+  // Hold the initial discovery response until Grid has subscribed. This proves that
+  // committed settings reach the client outside the Plugins page even when the mirror
+  // starts unready.
+  let describeCalls = 0
+  let releaseInitialDescribe
+  const initialDescribeGate = new Promise(resolve => { releaseInitialDescribe = resolve })
+  const origDescribe = remoteSettings.describe
+  remoteSettings.describe = async () => {
+    describeCalls += 1
+    if (describeCalls === 1) await initialDescribeGate
+    return origDescribe()
+  }
+  const settingsFiber = host.plugin(uiSettings)
+  await settingsFiber.await()
+  const configForms = host.configForms
+  assert.ok(configForms, 'real rc.2 ui-settings plugin provides configForms')
+  // Cold-start precondition (P2-01): rc.2 ui-settings initiates discovery on mount, so gating
+  // the initial `describe()` response proves the mirror is genuinely NOT yet ready when Grid
+  // installs, and transitions to ready after `client.apply()` subscribes via `whileServed()`.
+  assert.notEqual(
+    configForms.get('include:dsh-grid-panel').getSnapshot().status,
+    'ready',
+    'P2-01: real rc.2 mirror must not already be ready before Grid installs',
+  )
+
+  const waitFor = async (predicate, label, timeoutMs = 1500) => {
+    const deadline = Date.now() + timeoutMs
+    while (!predicate()) {
+      if (Date.now() >= deadline) assert.fail(`Timed out waiting for: ${label}`)
+      await new Promise(resolve => setTimeout(resolve, 5))
+    }
+  }
+
+  const candidate = nav([button()])
+  const env = environment(candidate)
+  env.ctx.configForms = configForms
+  let resolveSlowFetch
+  const client = await loadClient(t, {
+    ...env.globals,
+    fetch: () => new Promise(resolve => { resolveSlowFetch = resolve }),
+    AbortController,
+  })
+  const applyReady = client.apply(env.ctx)
+  // While initial describe() is still pending, Grid mounted default CSS (76px), not 100px yet.
+  assert.match(env.styles[0].textContent, /min-tile: 76px/, 'P2-01: cold-start mounts default CSS before discovery settles')
+  assert.equal(describeCalls, 1, 'P2-01: initial discovery is in flight while Grid subscribes')
+  releaseInitialDescribe()
+  // Case 1 (Cold-start): wait via observable condition for real mirror discovery to settle.
+  await waitFor(() => env.styles[0].textContent.includes('min-tile: 100px'), 'cold-start committed snapshot')
+  // Delayed HTTP (80px) must NOT overwrite the cold-start committed 100px snapshot.
+  resolveSlowFetch({ ok: true, json: async () => ({ minTileSize: 80 }) })
+  await applyReady
+  assert.match(env.styles[0].textContent, /min-tile: 100px/, 'committed snapshot beats delayed HTTP')
+
+  // Case 2 (Already-ready real controller): installing a second client against the now-ready real
+  // configForms mirror MUST apply committed 100px CSS synchronously before yielding or awaiting HTTP!
+  const envWarm = environment(nav([button()]))
+  envWarm.ctx.configForms = configForms
+  let resolveWarmFetch
+  const clientWarm = await loadClient(t, {
+    ...envWarm.globals,
+    fetch: () => new Promise(resolve => { resolveWarmFetch = resolve }),
+    AbortController,
+  })
+  const warmReady = clientWarm.apply(envWarm.ctx)
+  assert.match(
+    envWarm.styles[0].textContent,
+    /min-tile: 100px/,
+    'P2-01: second client against already-ready real rc.2 controller applies committed CSS synchronously',
+  )
+  resolveWarmFetch({ ok: true, json: async () => ({ minTileSize: 82 }) })
+  await warmReady
+  assert.match(envWarm.styles[0].textContent, /min-tile: 100px/)
+  envWarm.dispose()
+
+  // Stage an unsaved draft via real SettingsFormModel: committed CSS must stay at 100px!
+  const scope = configForms.get('include:dsh-grid-panel')
+  const model = new SettingsFormModel(scope, [settingsNumberField('minTileSize')])
+  t.after(() => model.dispose())
+  const actions = model.actions()
+  actions.edit('minTileSize', '132')
+  assert.equal(model.shell().dirty, true, 'draft is staged in SettingsFormModel')
+  assert.match(env.styles[0].textContent, /min-tile: 100px/, 'unsaved draft must not alter live CSS')
+
+  // Discard draft -> still 100px.
+  actions.discard()
+  assert.equal(model.shell().dirty, false, 'discard clears staged draft')
+  assert.match(env.styles[0].textContent, /min-tile: 100px/, 'discarded draft leaves committed CSS intact')
+
+  // Failed save -> committed snapshot and live CSS remain at 100px.
+  actions.edit('minTileSize', '136')
+  failNextWrite = true
+  await model.save()
+  assert.equal(model.shell().failed, true, 'failed save marks form failed')
+  assert.match(env.styles[0].textContent, /min-tile: 100px/, 'failed save leaves committed CSS intact')
+
+  // Successful committed save -> live CSS updates immediately without reload!
+  failNextWrite = false
+  await model.save()
+  assert.equal(model.shell().failed, false, 'committed save clears failure')
+  assert.equal(model.shell().dirty, false, 'committed save clears dirty draft')
+  assert.match(env.styles[0].textContent, /min-tile: 136px/, 'committed save updates live CSS immediately')
+
+  // Direct namespace replacement (`include:dsh-grid-panel` -> `dsh-grid-panel`) without empty gap!
+  activeNs = 'dsh-grid-panel'
+  currentValue = { ...currentValue, minTileSize: 94 }
+  revision += 1
+  await emitRemote('settings/document-updated', 'dsh-grid-panel', revision)
+  await waitFor(() => env.styles[0].textContent.includes('min-tile: 94px'), 'direct namespace replacement')
+  assert.match(env.styles[0].textContent, /min-tile: 94px/, 'direct namespace replacement updates live CSS')
+
+  // Unavailable transition retains last-known-good committed layout.
+  serveNamespace = false
+  await emitRemote('settings/document-updated', 'dsh-grid-panel', revision + 1)
+  await waitFor(() => configForms.get('dsh-grid-panel').getSnapshot().status === 'unavailable', 'unavailable transition')
+  assert.match(env.styles[0].textContent, /min-tile: 94px/, 'unavailable transition retains last committed layout')
   env.dispose()
 })

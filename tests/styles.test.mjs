@@ -36,6 +36,7 @@ test('scopes wrapped tile styles and keeps extra controls in the corner', () => 
   assert.ok(css.includes('right: 4px !important'))
   assert.ok(!css.includes('opacity: 1 !important'))
   assert.ok(css.includes('[data-slot="sidebar.panellist.trailing"] [data-wide]:not(:empty)'))
+  assert.ok(css.includes('[data-slot-factory="sidebar.panel.trailing"] [data-wide]:not(:empty)'))
   assert.ok(css.includes('> * > button:not([data-dsh-grid-panel-launcher]),'))
   assert.ok(css.includes('[data-dsh-grid-panel-overlay="corner"]'))
   // Tight 16 x 16 px hit box around the 14 px pin icon prevents accidental unpin clicks.

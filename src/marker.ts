@@ -77,6 +77,21 @@ export function observeNavigation() {
     const unchanged = desired.size === observedNavs.size
       && [...desired].every(nav => observedNavs.has(nav))
     if (unchanged) return
+    if (resizeObserver !== null && typeof resizeObserver.unobserve === 'function') {
+      for (const nav of [...observedNavs]) {
+        if (!desired.has(nav)) {
+          resizeObserver.unobserve(nav)
+          observedNavs.delete(nav)
+        }
+      }
+      for (const nav of desired) {
+        if (!observedNavs.has(nav)) {
+          resizeObserver.observe(nav)
+          observedNavs.add(nav)
+        }
+      }
+      return
+    }
     resizeObserver?.disconnect()
     resizeObserver = null
     observedNavs.clear()
@@ -89,9 +104,14 @@ export function observeNavigation() {
   }
   const unmark = () => {
     deactivate()
-    resizeObserver?.disconnect()
-    resizeObserver = null
-    observedNavs.clear()
+    if (resizeObserver !== null && typeof resizeObserver.unobserve === 'function') {
+      for (const nav of observedNavs) resizeObserver.unobserve(nav)
+      observedNavs.clear()
+    } else {
+      resizeObserver?.disconnect()
+      resizeObserver = null
+      observedNavs.clear()
+    }
     current = null
   }
   const mark = () => {
@@ -125,7 +145,7 @@ export function observeNavigation() {
       } else if (
         !currentInvalid
         && current !== null
-        && Array.from<Element>(document.querySelectorAll?.('nav') ?? []).includes(current)
+        && (typeof document.contains === 'function' ? document.contains(current) : true)
       ) {
         // Keep observing a previously matched sidebar that resized out of bounds
         // so resizing back below 420 px restores grid layout without a DOM mutation.
@@ -252,5 +272,7 @@ export function observeNavigation() {
     }
     observer.disconnect()
     unmark()
+    resizeObserver?.disconnect()
+    resizeObserver = null
   }
 }

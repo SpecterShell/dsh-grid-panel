@@ -15,7 +15,7 @@
   "settings.labelAlignHint": "Wie der Text im Raum unter dem Symbol sitzt.",
   "settings.labelAlignMiddle": "Mittig",
   "settings.labelAlignTop": "Oben",
-  "settings.reload": "Änderungen werden beim nächsten Laden der Seite wirksam.",
+  "settings.reload": "Änderungen werden beim Speichern sofort wirksam.",
   "settings.save": "Speichern",
   "settings.saving": "Speichern…",
   "settings.saveFailed": "Die Werte wurden nicht akzeptiert. Korrigiere sie und speichere erneut.",

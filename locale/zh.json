@@ -9,7 +9,7 @@
   "settings.minTileSizeHint": "展开侧边栏中网格列的最小宽度，48 至 160。",
   "settings.compactTileSize": "紧凑单元宽度（px）",
   "settings.compactTileSizeHint": "viewport 宽度不超过 720 px 时使用。",
-  "settings.reload": "更改将在下次加载页面时生效。",
+  "settings.reload": "保存后更改将立即生效。",
   "settings.save": "保存",
   "settings.saving": "保存中…",
   "settings.saveFailed": "设置未被接受，请修改后重新保存。",

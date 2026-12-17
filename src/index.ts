@@ -38,39 +38,124 @@ export interface ClientContext {
  * when the host entry is disabled or the profile has no web server, and the
  * bundled defaults are the designed fallback for both cases.
  */
-async function fetchProfileConfig(): Promise<GridPanelConfig> {
+async function fetchProfileConfig(signal?: AbortSignal): Promise<GridPanelConfig | undefined> {
   try {
-    const response = await fetch('/grid-panel/config.json')
-    return response.ok ? await response.json() : {}
+    const response = await fetch('/grid-panel/config.json', signal ? { signal } : undefined)
+    return response.ok ? await response.json() : undefined
   } catch {
-    return {}
+    return undefined
   }
 }
 
-/**
- * Install the layout effects. With an options object the call is
- * synchronous and uses exactly those values. The installed client calls
- * `apply(ctx)` without options, which returns a promise that reads the
- * profile settings first.
- */
-export function apply(ctx: ClientContext, options?: GridPanelConfig) {
-  if (options) return install(ctx, resolveConfig(options))
-  return fetchProfileConfig().then(config => void install(ctx, resolveConfig(config)))
+export interface LiveConfigController {
+  applyLive(config: GridPanelConfig): void
+  markLiveUnavailable(): void
+  resetLivePrecedence(): void
 }
 
-function install(ctx: ClientContext, config: ResolvedGridPanelConfig) {
+/**
+ * Install the layout effects synchronously.
+ *
+ * Precedence:
+ * 1. Explicit `options` supplied to `apply(ctx, options)` (synchronous,
+ *    authoritative, never fetches or subscribes to live host settings).
+ * 2. Active live `configForms` committed snapshot (wired by `client.ts`).
+ * 3. HTTP `/grid-panel/config.json` fallback (aborted/ignored on disposal or
+ *    once a live committed snapshot has been applied for the active controller).
+ * 4. Bundled defaults.
+ *
+ * When `options` is omitted, returns a Promise that resolves once the initial
+ * HTTP fallback settles (or aborts on disposal), preserving the public
+ * `await apply(ctx)` contract while mounting all effects synchronously so
+ * disposal before HTTP completion never leaks or calls `ctx.effect` late.
+ */
+export function apply(ctx: ClientContext, options?: GridPanelConfig): void | Promise<void> {
+  return applyWithLiveControl(ctx, options).ready
+}
+
+/** Internal entry shared with `client.ts` so live settings can update the owned style element. */
+export function applyWithLiveControl(
+  ctx: ClientContext,
+  options?: GridPanelConfig,
+): { ready: void | Promise<void>; live: LiveConfigController | undefined } {
+  if (options) {
+    install(ctx, resolveConfig(options))
+    return { ready: undefined, live: undefined }
+  }
+  const handle = install(ctx, resolveConfig({}))
+  return {
+    ready: loadFallbackConfig(handle),
+    live: handle,
+  }
+}
+
+interface InstalledHandle extends LiveConfigController {
+  isDisposed(): boolean
+  hasLiveConfig(): boolean
+  applyHttp(config: GridPanelConfig): void
+  signal: AbortSignal | undefined
+}
+
+async function loadFallbackConfig(handle: InstalledHandle): Promise<void> {
+  if (handle.isDisposed() || handle.hasLiveConfig()) return
+  const config = await fetchProfileConfig(handle.signal)
+  if (config === undefined || handle.isDisposed() || handle.hasLiveConfig()) return
+  handle.applyHttp(config)
+}
+
+function install(ctx: ClientContext, initial: ResolvedGridPanelConfig): InstalledHandle {
+  let disposed = false
+  let liveActive = false
+  let styleEl: HTMLStyleElement | null = null
+  const controller = typeof AbortController === 'function' ? new AbortController() : undefined
+
+  const render = (config: GridPanelConfig) => {
+    if (disposed || !styleEl) return
+    styleEl.textContent = buildCss(resolveConfig(config))
+  }
+
   // Registration is its own effect so plugin disposal also unregisters the dictionaries.
   ctx.effect(() => ctx.locale.register('dsh-grid-panel', locales), 'dsh-grid-panel: locales')
   ctx.effect(() => {
     // A single owned style element keeps cleanup to one remove() call.
     const style = document.createElement('style')
     style.id = 'dsh-grid-panel-styles'
-    style.textContent = buildCss(config)
+    style.textContent = buildCss(initial)
     document.head.appendChild(style)
-    return () => style.remove()
+    styleEl = style
+    return () => {
+      disposed = true
+      controller?.abort()
+      styleEl = null
+      style.remove()
+    }
   }, 'dsh-grid-panel: styles')
   // The observer lives inside an effect so disposal disconnects it.
   ctx.effect(() => observeNavigation(), 'dsh-grid-panel: navigation')
+
+  return {
+    isDisposed: () => disposed,
+    hasLiveConfig: () => liveActive,
+    applyHttp(config: GridPanelConfig) {
+      if (disposed || liveActive) return
+      render(config)
+    },
+    applyLive(config: GridPanelConfig) {
+      if (disposed) return
+      liveActive = true
+      render(config)
+    },
+    markLiveUnavailable() {
+      // Same-controller unavailable transition retains both the last committed
+      // layout and its precedence so defaults/stale HTTP do not flash over it.
+    },
+    resetLivePrecedence() {
+      // Namespace/controller transition drops previous controller precedence
+      // while preserving rendered CSS until replacement config arrives.
+      liveActive = false
+    },
+    signal: controller?.signal,
+  }
 }
 
 export const inject = ['locale']

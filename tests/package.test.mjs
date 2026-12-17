@@ -58,16 +58,29 @@ test('host entry serves the live config over the exact route', () => {
   assert.equal(routes.length, 1)
   assert.equal(routes[0].kind, 'exact')
   assert.equal(routes[0].path, '/grid-panel/config.json')
-  const serve = () => {
+  const serve = (method = 'GET') => {
     const headers = new Map()
     let body = null
-    routes[0].handler({}, { setHeader: (name, value) => headers.set(name, value), end: value => { body = value } })
-    assert.equal(headers.get('content-type'), 'application/json; charset=utf-8')
-    return JSON.parse(body)
+    const res = {
+      statusCode: 200,
+      setHeader: (name, value) => headers.set(name.toLowerCase(), value),
+      end: value => { body = value ?? '' },
+    }
+    routes[0].handler({ method }, res)
+    return { statusCode: res.statusCode, headers, body }
   }
-  assert.deepEqual(serve(), live)
+  const get1 = serve('GET')
+  assert.equal(get1.statusCode, 200)
+  assert.equal(get1.headers.get('content-type'), 'application/json; charset=utf-8')
+  assert.deepEqual(JSON.parse(get1.body), live)
+  const head = serve('HEAD')
+  assert.equal(head.statusCode, 200)
+  assert.equal(head.body, '')
+  const post = serve('POST')
+  assert.equal(post.statusCode, 405)
+  assert.equal(post.headers.get('allow'), 'GET, HEAD')
   live.minTileSize = 100
-  assert.deepEqual(serve(), live)
+  assert.deepEqual(JSON.parse(serve('GET').body), live)
   dispose()
   assert.equal(routes.length, 0)
 })

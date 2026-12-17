@@ -54,10 +54,15 @@ export function environment(candidate) {
   class Observer {
     constructor(callback) {
       this.callback = callback
+      this.observed = new Set()
       observers.push(this)
     }
-    observe() {}
-    disconnect() { this.disconnected = true }
+    observe(target) { this.observed.add(target) }
+    unobserve(target) { this.observed.delete(target) }
+    disconnect() {
+      this.observed.clear()
+      this.disconnected = true
+    }
   }
   const document = {
     body: {},
@@ -65,6 +70,7 @@ export function environment(candidate) {
     getElementById: id => styles.find(style => style.id === id),
     createElement: () => ({ remove() { this.removed = true } }),
     querySelectorAll: () => candidate ? [candidate] : [],
+    contains: node => Boolean(candidate && (candidate === node || candidate.contains?.(node))),
   }
   const ctx = {
     effect(setup) {

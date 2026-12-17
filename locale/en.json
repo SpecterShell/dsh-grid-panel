@@ -9,7 +9,7 @@
   "settings.minTileSizeHint": "Smallest grid column width in the expanded sidebar, 48 to 160.",
   "settings.compactTileSize": "Compact tile width (px)",
   "settings.compactTileSizeHint": "Applied at viewport widths of 720 px or less.",
-  "settings.reload": "Changes apply the next time the page loads.",
+  "settings.reload": "Changes apply immediately when saved.",
   "settings.save": "Save",
   "settings.saving": "Saving…",
   "settings.saveFailed": "The deployment did not accept these values. Correct them and save again.",

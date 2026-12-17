@@ -49,7 +49,7 @@ export interface HostContext {
  * Fields are volatile: the Settings UI only renders forms for volatile
  * fields, and edits apply without a plugin restart.
  */
-export const Config = z.object({
+export const Config: z<Partial<ResolvedGridPanelConfig>, GridPanelVolatileConfig> = z.object({
   minTileSize: z.number().min(48).max(160).default(defaults.minTileSize)
     .description('Minimum tile width in pixels.')
     .volatile(),
@@ -65,7 +65,7 @@ export const Config = z.object({
 })
 
 /** Serve the resolved config; the client falls back to defaults without it. */
-export function apply(ctx: HostContext, config: GridPanelVolatileConfig) {
+export function apply(ctx: HostContext, config: GridPanelVolatileConfig): void {
   // webServer can activate after this plugin. Deferred injection registers
   // the route when the service appears and never runs on profiles without
   // one, where no browser client loads either.
@@ -74,6 +74,13 @@ export function apply(ctx: HostContext, config: GridPanelVolatileConfig) {
       kind: 'exact',
       path: '/grid-panel/config.json',
       handler(req, res) {
+        const method = req?.method ?? 'GET'
+        if (method !== 'GET' && method !== 'HEAD') {
+          res.statusCode = 405
+          res.setHeader('allow', 'GET, HEAD')
+          res.end()
+          return
+        }
         // Volatile fields can change without a restart, so read them per request.
         const current: ResolvedGridPanelConfig = {
           minTileSize: config.minTileSize.get(),
@@ -83,7 +90,7 @@ export function apply(ctx: HostContext, config: GridPanelVolatileConfig) {
         }
         res.setHeader('content-type', 'application/json; charset=utf-8')
         res.setHeader('cache-control', 'no-store')
-        res.end(JSON.stringify(current))
+        res.end(method === 'HEAD' ? '' : JSON.stringify(current))
       },
     }), 'dsh-grid-panel: config route')
   })

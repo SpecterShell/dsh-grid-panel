@@ -138,6 +138,102 @@ function GridPanelCard(props: CardProps) {
 }
 
 /**
+ * Subscribe to committed host settings updates independently of card mounting.
+ * Only requires `ctx.configForms`; no-op when absent.
+ */
+export function observeSettings(
+  ctx: Pick<SettingsContext, 'configForms'> & { effect: (setup: () => (() => void) | void, label: string) => unknown },
+  handlers: {
+    onConfig: (config: Partial<ResolvedGridPanelConfig>) => void
+    onUnavailable?: () => void
+    onTransition?: () => void
+  },
+) {
+  const configForms = ctx.configForms
+  if (!configForms) return
+  let disposed = false
+  ctx.effect(() => {
+    const servedSet = new Set<string>()
+    let activeNs: string | undefined
+    let stopActive: (() => void) | undefined
+    let pendingReconcile = false
+
+    const attach = (ns: string) => {
+      handlers.onTransition?.()
+      const scope = configForms.get<Partial<ResolvedGridPanelConfig>>(ns)
+      let active = true
+      let sawReady = false
+      const sync = () => {
+        if (disposed || !active) return
+        const snap = scope.getSnapshot()
+        if (snap.status === 'ready' && snap.value !== undefined) {
+          sawReady = true
+          handlers.onConfig(snap.value)
+        } else if (snap.status === 'unavailable' && sawReady) {
+          handlers.onUnavailable?.()
+        }
+      }
+      const unsubscribe = scope.subscribe(sync)
+      // Consume already-ready controllers immediately upon registration.
+      sync()
+      return () => {
+        active = false
+        unsubscribe()
+      }
+    }
+
+    const reconcile = () => {
+      if (disposed) return
+      const nextNs = NAMESPACES.find(name => servedSet.has(name))
+      if (nextNs === activeNs) return
+      stopActive?.()
+      stopActive = undefined
+      activeNs = nextNs
+      if (nextNs !== undefined) {
+        stopActive = attach(nextNs)
+      }
+    }
+
+    // Coalesce removal-driven fallback reconciliation in a microtask so that
+    // simultaneous removal of multiple served namespaces (e.g. [A, B] -> [])
+    // does not transiently attach B and reset live precedence before B's own
+    // cleanup callback runs in the same notification batch.
+    const scheduleRemovalReconcile = () => {
+      if (pendingReconcile || disposed) return
+      pendingReconcile = true
+      queueMicrotask(() => {
+        pendingReconcile = false
+        reconcile()
+      })
+    }
+
+    // Watch each namespace individually because DSH `whileServed` only fires on
+    // any-of-set transitions and would otherwise miss a direct `{ nsA } -> { nsB }` swap.
+    const stops = NAMESPACES.map(ns => configForms.whileServed([ns], () => {
+      servedSet.add(ns)
+      reconcile()
+      return () => {
+        servedSet.delete(ns)
+        if (activeNs === ns) {
+          stopActive?.()
+          stopActive = undefined
+          activeNs = undefined
+        }
+        scheduleRemovalReconcile()
+      }
+    }))
+
+    return () => {
+      disposed = true
+      stopActive?.()
+      stopActive = undefined
+      activeNs = undefined
+      for (const stop of stops) stop()
+    }
+  }, 'dsh-grid-panel: live settings')
+}
+
+/**
  * Mount the settings card while the host serves the settings namespace.
  * No-op for direct API callers, whose context has no slots or configForms.
  */
