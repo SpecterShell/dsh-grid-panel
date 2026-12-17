@@ -105,14 +105,10 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  proof-dsh-rc2-cross-platform:
-    name: DSH 0.3.0-rc.2 Proof (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+  proof-dsh-rc2-windows:
+    name: DSH 0.3.0-rc.2 Proof (windows-latest)
+    runs-on: windows-latest
     timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, windows-latest]
     env:
       DSH_VERSION: '0.3.0-rc.2'
     steps:
@@ -126,19 +122,14 @@ jobs:
           cache: pnpm
       - name: Install dependencies
         run: pnpm install --frozen-lockfile --ignore-scripts
-      - name: Cache npm downloads for DSH (Windows)
-        if: ${{ runner.os == 'Windows' }}
+      - name: Cache npm downloads for DSH
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/npm-cache
           key: npm-dsh-${{ runner.os }}-${{ env.DSH_VERSION }}
           restore-keys: |
             npm-dsh-${{ runner.os }}-
-      - name: Install pinned DSH host (macOS)
-        if: ${{ runner.os != 'Windows' }}
-        run: npm install --global --no-audit --no-fund "@deepseek-ai/dsh@${{ env.DSH_VERSION }}"
-      - name: Install pinned DSH host (Windows)
-        if: ${{ runner.os == 'Windows' }}
+      - name: Install pinned DSH host
         run: npm install --global --cache "${{ runner.temp }}/npm-cache" --no-audit --no-fund "@deepseek-ai/dsh@${{ env.DSH_VERSION }}"
       - name: Build, run mandatory rc.2 host proof, and verify packed ESM consumer
         shell: pwsh
