@@ -696,7 +696,7 @@ test('namespace transition to loading controller resets HTTP suppression while k
   env.dispose()
 })
 
-test('namespace disappearance during pending HTTP preserves committed layout against stale HTTP response (P1-01)', async t => {
+test('namespace disappearance during pending HTTP preserves committed layout against stale HTTP response', async t => {
   const candidate = nav([button()])
   const env = environment(candidate)
   let resolveFetch
@@ -740,7 +740,7 @@ test('namespace disappearance during pending HTTP preserves committed layout aga
   env.dispose()
 })
 
-test('simultaneous removal of multiple served namespaces preserves committed layout while single-namespace fallback still works (P2-05)', async t => {
+test('simultaneous removal of multiple served namespaces preserves committed layout while single-namespace fallback still works', async t => {
   // Case 1: Both aliases served (A ready=112, B loading), then BOTH removed simultaneously -> 112px survives delayed HTTP 88px!
   {
     const candidate = nav([button()])
@@ -1015,13 +1015,13 @@ test('real DSH 0.3.0-rc.2 ConfigForms + SettingsFormModel proof: ready, save, fa
   await settingsFiber.await()
   const configForms = host.configForms
   assert.ok(configForms, 'real rc.2 ui-settings plugin provides configForms')
-  // Cold-start precondition (P2-01): rc.2 ui-settings initiates discovery on mount, so gating
+  // Cold-start precondition: rc.2 ui-settings initiates discovery on mount, so gating
   // the initial `describe()` response proves the mirror is genuinely NOT yet ready when Grid
   // installs, and transitions to ready after `client.apply()` subscribes via `whileServed()`.
   assert.notEqual(
     configForms.get('include:dsh-grid-panel').getSnapshot().status,
     'ready',
-    'P2-01: real rc.2 mirror must not already be ready before Grid installs',
+    'real rc.2 mirror must not already be ready before Grid installs',
   )
 
   const waitFor = async (predicate, label, timeoutMs = 1500) => {
@@ -1043,8 +1043,8 @@ test('real DSH 0.3.0-rc.2 ConfigForms + SettingsFormModel proof: ready, save, fa
   })
   const applyReady = client.apply(env.ctx)
   // While initial describe() is still pending, Grid mounted default CSS (76px), not 100px yet.
-  assert.match(env.styles[0].textContent, /min-tile: 76px/, 'P2-01: cold-start mounts default CSS before discovery settles')
-  assert.equal(describeCalls, 1, 'P2-01: initial discovery is in flight while Grid subscribes')
+  assert.match(env.styles[0].textContent, /min-tile: 76px/, 'cold-start mounts default CSS before discovery settles')
+  assert.equal(describeCalls, 1, 'initial discovery is in flight while Grid subscribes')
   releaseInitialDescribe()
   // Case 1 (Cold-start): wait via observable condition for real mirror discovery to settle.
   await waitFor(() => env.styles[0].textContent.includes('min-tile: 100px'), 'cold-start committed snapshot')
@@ -1067,7 +1067,7 @@ test('real DSH 0.3.0-rc.2 ConfigForms + SettingsFormModel proof: ready, save, fa
   assert.match(
     envWarm.styles[0].textContent,
     /min-tile: 100px/,
-    'P2-01: second client against already-ready real rc.2 controller applies committed CSS synchronously',
+    'second client against already-ready real rc.2 controller applies committed CSS synchronously',
   )
   resolveWarmFetch({ ok: true, json: async () => ({ minTileSize: 82 }) })
   await warmReady
