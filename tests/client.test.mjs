@@ -784,42 +784,66 @@ test('simultaneous removal of multiple served namespaces preserves committed lay
   }
 })
 
-test('explicit options stay authoritative and touch neither HTTP, configForms, nor slots', async t => {
+test('populated DSH boot config skips HTTP fallback while still mounting settings card and live configForms', async t => {
   const candidate = nav([button()])
   const env = environment(candidate)
-  let whileServedCalls = 0
-  let getCalls = 0
   let slotRegisterCalls = 0
   let fetchCalls = 0
-  env.ctx.configForms = {
-    whileServed() {
-      whileServedCalls += 1
-      return () => {}
+  const forms = createConfigFormsFixture(['include:dsh-grid-panel'], {
+    'include:dsh-grid-panel': {
+      status: 'ready',
+      value: { minTileSize: 76, compactTileSize: 68, gap: 4, labelAlign: 'middle' },
+      writable: true,
+      revision: 1,
     },
-    get() {
-      getCalls += 1
-      throw new Error('must not call configForms.get')
+  })
+  env.ctx.configForms = forms.configForms
+  env.ctx.slots = {
+    inject(_key, cb) {
+      return cb()
+    },
+    register(opts) {
+      slotRegisterCalls += 1
+      assert.equal(opts.name, 'plugins.bundle.config')
+      assert.equal(opts.key, '@spectershell/dsh-grid-panel')
+      return () => {}
     },
   }
-  env.ctx.slots = {
-    register() {
-      slotRegisterCalls += 1
-      return () => {}
+  const primitivesStub = {
+    settingsNumberField: field => ({ field }),
+    SettingsFormModel: class {
+      bind(fn) { return fn }
+      shell() { return {} }
+      field() { return {} }
+      actions() { return { edit() {}, resetField() {}, save() {}, discard() {} } }
+      dispose() {}
     },
   }
   const client = await loadClient(t, {
     ...env.globals,
     fetch: () => {
       fetchCalls += 1
-      assert.fail('must not fetch')
+      assert.fail('must not fetch when boot config is provided')
     },
-  })
-  assert.equal(client.apply(env.ctx, { minTileSize: 84 }), undefined)
-  assert.match(env.styles[0].textContent, /min-tile: 84px/)
-  assert.equal(whileServedCalls, 0)
-  assert.equal(getCalls, 0)
-  assert.equal(slotRegisterCalls, 0)
+  }, primitivesStub)
+  // DSH 0.3.0-rc.2 passes the resolved volatile host config via `__DSH_BOOT__.entries`.
+  assert.equal(
+    client.apply(env.ctx, { minTileSize: 76, compactTileSize: 68, gap: 4, labelAlign: 'middle' }),
+    undefined,
+  )
   assert.equal(fetchCalls, 0)
+  assert.equal(slotRegisterCalls, 1, 'boot config still mounts plugins.bundle.config settings card')
+  assert.match(env.styles[0].textContent, /min-tile: 76px/)
+
+  // Saving new settings updates CSS live without page reload.
+  forms.scope('include:dsh-grid-panel').setSnapshot({
+    status: 'ready',
+    value: { minTileSize: 118, compactTileSize: 72, gap: 10, labelAlign: 'top' },
+    writable: true,
+    revision: 2,
+  })
+  assert.match(env.styles[0].textContent, /min-tile: 118px/)
+  assert.match(env.styles[0].textContent, /gap: 10px/)
   env.dispose()
 })
 

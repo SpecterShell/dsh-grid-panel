@@ -57,17 +57,16 @@ export interface LiveConfigController {
  * Install the layout effects synchronously.
  *
  * Precedence:
- * 1. Explicit `options` supplied to `apply(ctx, options)` (synchronous,
- *    authoritative, never fetches or subscribes to live host settings).
- * 2. Active live `configForms` committed snapshot (wired by `client.ts`).
- * 3. HTTP `/grid-panel/config.json` fallback (aborted/ignored on disposal or
- *    once a live committed snapshot has been applied for the active controller).
+ * 1. Live `configForms` committed snapshot (wired by `client.ts` whenever the
+ *    host supplies `ctx.configForms`).
+ * 2. Initial `options` supplied to `apply(ctx, options)` (for example, the
+ *    synced host config DSH 0.3.0+ passes through Cordis boot entries, or a
+ *    direct standalone caller's overrides). When non-empty, skips the legacy
+ *    HTTP fallback and returns `undefined` synchronously.
+ * 3. HTTP `/grid-panel/config.json` fallback (for DSH 0.2.x or profiles without
+ *    boot-synced config; aborted/ignored on disposal or once a live committed
+ *    snapshot has been applied for the active controller).
  * 4. Bundled defaults.
- *
- * When `options` is omitted, returns a Promise that resolves once the initial
- * HTTP fallback settles (or aborts on disposal), preserving the public
- * `await apply(ctx)` contract while mounting all effects synchronously so
- * disposal before HTTP completion never leaks or calls `ctx.effect` late.
  */
 export function apply(ctx: ClientContext, options?: GridPanelConfig): void | Promise<void> {
   return applyWithLiveControl(ctx, options).ready
@@ -77,16 +76,11 @@ export function apply(ctx: ClientContext, options?: GridPanelConfig): void | Pro
 export function applyWithLiveControl(
   ctx: ClientContext,
   options?: GridPanelConfig,
-): { ready: void | Promise<void>; live: LiveConfigController | undefined } {
-  // Cordis passes `{}` as the default plugin config when mounting a client
-  // bundle; only a non-empty options object represents an explicit caller override.
-  if (options !== undefined && options !== null && Object.keys(options).length > 0) {
-    install(ctx, resolveConfig(options))
-    return { ready: undefined, live: undefined }
-  }
-  const handle = install(ctx, resolveConfig({}))
+): { ready: void | Promise<void>; live: LiveConfigController } {
+  const hasOptions = options !== undefined && options !== null && Object.keys(options).length > 0
+  const handle = install(ctx, resolveConfig(hasOptions ? options : {}))
   return {
-    ready: loadFallbackConfig(handle),
+    ready: hasOptions ? undefined : loadFallbackConfig(handle),
     live: handle,
   }
 }

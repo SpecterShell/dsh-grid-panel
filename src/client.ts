@@ -14,10 +14,10 @@ export { mountSettingsCard, observeSettings }
 
 export function apply(ctx: ClientContext & SettingsContext, options?: GridPanelConfig) {
   const { ready, live } = applyWithLiveControl(ctx, options)
-  // Explicit options are permanently authoritative: neither HTTP nor configForms
-  // nor settings card integration runs.
-  if (!live) return ready
   // Subscribe to committed host settings independently of `slots`/card mounting.
+  // DSH 0.3.0+ passes the resolved host Config object into `options` via
+  // `__DSH_BOOT__.entries`, so live settings and the settings card must always
+  // wire up whenever the host supplies `configForms`/`slots`.
   observeSettings(ctx, {
     onConfig: config => live.applyLive(config),
     onUnavailable: () => live.markLiveUnavailable(),
