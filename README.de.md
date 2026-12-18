@@ -8,7 +8,7 @@ Ein Plugin für DeepSeek Harness, das die Panel-Starter der globalen Seitenleist
 
 ## Installation
 
-Erfordert Node.js 22.23.0 oder neuer, pnpm und DSH `>=0.2.1-rc.5 <0.3.0-0`.
+Erfordert Node.js 22.23.0 oder neuer, pnpm und DSH `>=0.2.1-rc.5 <0.3.0-0 || >=0.3.0-rc.1 <0.4.0-0`.
 
 ```bash
 dsh plugin --profile web add @spectershell/dsh-grid-panel
@@ -18,7 +18,7 @@ Verwende das Profil, das deine Weboberfläche bereitstellt, falls es nicht `web`
 
 ## Konfiguration
 
-Auf der Detailseite des Plugins im Plugins-Panel befindet sich ein Einstellungsformular. Änderungen werden beim nächsten Laden der Seite wirksam.
+Auf der Detailseite des Plugins im Plugins-Panel befindet sich ein Einstellungsformular. Änderungen werden ab DSH 0.3.0-rc.1 sofort wirksam, unter DSH 0.2.x beim nächsten Laden der Seite.
 
 - `minTileSize` (Standard `76`): minimale Kachelbreite in Pixeln, 48 bis 160.
 - `compactTileSize` (Standard `68`): minimale Kachelbreite bei Ansichtsbreiten bis 720 px.

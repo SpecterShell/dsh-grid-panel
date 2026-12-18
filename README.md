@@ -8,7 +8,7 @@ A plugin for DeepSeek Harness that arranges global sidebar panel launchers in a 
 
 ## Install
 
-Requires Node.js 22.23.0 or later, pnpm and DSH `>=0.2.1-rc.5 <0.3.0-0`.
+Requires Node.js 22.23.0 or later, pnpm and DSH `>=0.2.1-rc.5 <0.3.0-0 || >=0.3.0-rc.1 <0.4.0-0`.
 
 ```bash
 dsh plugin --profile web add @spectershell/dsh-grid-panel
@@ -18,7 +18,7 @@ Use the profile that serves your Web UI if it is not named `web`. Refresh the We
 
 ## Configuration
 
-The plugin's detail page on the Plugins panel carries a settings form while the plugin is installed. The changes apply the next time the page loads.
+The plugin's detail page on the Plugins panel carries a settings form while the plugin is installed. Changes apply live on DSH 0.3.0-rc.1 and later, and on the next page load on DSH 0.2.x.
 
 - `minTileSize` (default `76`): minimum tile width in pixels, 48 to 160.
 - `compactTileSize` (default `68`): minimum tile width at viewport widths of 720 px or less.

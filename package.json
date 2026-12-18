@@ -37,7 +37,8 @@
     "icon.svg",
     "LICENSE",
     "README.md",
-    "README.zh.md"
+    "README.zh.md",
+    "README.de.md"
   ],
   "engines": {
     "node": ">=22.23.0",

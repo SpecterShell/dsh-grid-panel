@@ -8,7 +8,7 @@
 
 ## 安装
 
-需要 Node.js 22.23.0 或更高版本、pnpm，以及 DSH `>=0.2.1-rc.5 <0.3.0-0`。
+需要 Node.js 22.23.0 或更高版本、pnpm，以及 DSH `>=0.2.1-rc.5 <0.3.0-0 || >=0.3.0-rc.1 <0.4.0-0`。
 
 ```bash
 dsh plugin --profile web add @spectershell/dsh-grid-panel
@@ -18,7 +18,7 @@ dsh plugin --profile web add @spectershell/dsh-grid-panel
 
 ## 配置
 
-插件安装后，在插件面板打开本插件的详情页即可看到设置表单，改动将在下次加载页面时生效。
+插件安装后，在插件面板打开本插件的详情页即可看到设置表单。DSH 0.3.0-rc.1 及以上版本中保存后立即生效，DSH 0.2.x 中将在下次加载页面时生效。
 
 - `minTileSize`（默认 `76`）：最小单元宽度，48 至 160，单位为像素。
 - `compactTileSize`（默认 `68`）：视口宽度不超过 720 px 时的最小单元宽度。
