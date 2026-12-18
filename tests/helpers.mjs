@@ -26,7 +26,7 @@ export function nav(children, width = 240, top = 180, left = 12) {
 }
 
 /** Load the emitted ModuleLoader script with injectable browser globals. */
-export async function loadClient(t, globals = {}) {
+export async function loadClient(t, globals = {}, primitives = {}) {
   const source = await readFile(new URL('../lib/client.js', import.meta.url), 'utf8')
   assert.ok(source.startsWith('window.__ModuleLoader__.load({'))
   let definition
@@ -35,10 +35,10 @@ export async function loadClient(t, globals = {}) {
   })
   assert.equal(definition.id, '@spectershell/dsh-grid-panel')
   // The factory requires React and the settings primitives from the browser
-  // module table; the layout tests never mount the card, so stubs suffice.
+  // module table; layout-only tests pass no primitives so empty stubs suffice.
   return definition.factory(name => {
     if (name === 'react') return { createElement: () => ({}) }
-    if (name === '@deepseek-ai/dsh-client-ui-primitives') return {}
+    if (name === '@deepseek-ai/dsh-client-ui-primitives') return primitives
     throw new Error(`unexpected require: ${name}`)
   })
 }

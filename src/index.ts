@@ -78,7 +78,9 @@ export function applyWithLiveControl(
   ctx: ClientContext,
   options?: GridPanelConfig,
 ): { ready: void | Promise<void>; live: LiveConfigController | undefined } {
-  if (options) {
+  // Cordis passes `{}` as the default plugin config when mounting a client
+  // bundle; only a non-empty options object represents an explicit caller override.
+  if (options !== undefined && options !== null && Object.keys(options).length > 0) {
     install(ctx, resolveConfig(options))
     return { ready: undefined, live: undefined }
   }

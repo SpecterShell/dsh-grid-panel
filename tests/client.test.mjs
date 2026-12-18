@@ -823,6 +823,77 @@ test('explicit options stay authoritative and touch neither HTTP, configForms, n
   env.dispose()
 })
 
+test('empty Cordis default config {} still mounts settings card, live configForms, and HTTP fallback', async t => {
+  const candidate = nav([button()])
+  const env = environment(candidate)
+  let slotRegisterCalls = 0
+  const forms = createConfigFormsFixture(['include:dsh-grid-panel'], {
+    'include:dsh-grid-panel': {
+      status: 'ready',
+      value: { minTileSize: 108, compactTileSize: 70, gap: 6, labelAlign: 'middle' },
+      writable: true,
+      revision: 1,
+    },
+  })
+  env.ctx.configForms = forms.configForms
+  env.ctx.slots = {
+    inject(_key, cb) {
+      return cb()
+    },
+    register(opts) {
+      slotRegisterCalls += 1
+      assert.equal(opts.name, 'plugins.bundle.config')
+      assert.equal(opts.key, '@spectershell/dsh-grid-panel')
+      return () => {}
+    },
+  }
+  const primitivesStub = {
+    settingsNumberField: field => ({ field }),
+    SettingsFormModel: class {
+      bind(fn) { return fn }
+      shell() { return {} }
+      field() { return {} }
+      actions() { return { edit() {}, resetField() {}, save() {}, discard() {} } }
+      dispose() {}
+    },
+  }
+  const client = await loadClient(t, {
+    ...env.globals,
+    fetch: async () => ({ ok: true, json: async () => ({ minTileSize: 88 }) }),
+  }, primitivesStub)
+  const ready = client.apply(env.ctx, {})
+  assert.equal(typeof ready?.then, 'function', 'empty {} config returns fallback promise instead of treating {} as explicit override')
+  await ready
+  assert.equal(slotRegisterCalls, 1, 'empty {} config mounts plugins.bundle.config settings card')
+  assert.match(env.styles[0].textContent, /min-tile: 108px/, 'empty {} config subscribes to live configForms')
+
+  // Verify live update works after Cordis {} mount.
+  forms.scope('include:dsh-grid-panel').setSnapshot({
+    status: 'ready',
+    value: { minTileSize: 124, compactTileSize: 72, gap: 8, labelAlign: 'top' },
+    writable: true,
+    revision: 2,
+  })
+  assert.match(env.styles[0].textContent, /min-tile: 124px/)
+  env.dispose()
+
+  // Also verify HTTP fallback runs when configForms is absent and Cordis passes {}.
+  let httpFetchCalls = 0
+  const envHttp = environment(nav([button()]))
+  const clientHttp = await loadClient(t, {
+    ...envHttp.globals,
+    fetch: async path => {
+      httpFetchCalls += 1
+      assert.equal(path, '/grid-panel/config.json')
+      return { ok: true, json: async () => ({ minTileSize: 94 }) }
+    },
+  })
+  await clientHttp.apply(envHttp.ctx, {})
+  assert.equal(httpFetchCalls, 1)
+  assert.match(envHttp.styles[0].textContent, /min-tile: 94px/)
+  envHttp.dispose()
+})
+
 test('real DSH 0.3.0-rc.2 ConfigForms + SettingsFormModel proof: ready, save, failed save, draft discard, namespace replacement, unavailable', async t => {
   const { existsSync, readFileSync } = await import('node:fs')
   const { execFileSync } = await import('node:child_process')
@@ -1041,7 +1112,7 @@ test('real DSH 0.3.0-rc.2 ConfigForms + SettingsFormModel proof: ready, save, fa
     fetch: () => new Promise(resolve => { resolveSlowFetch = resolve }),
     AbortController,
   })
-  const applyReady = client.apply(env.ctx)
+  const applyReady = client.apply(env.ctx, {})
   // While initial describe() is still pending, Grid mounted default CSS (76px), not 100px yet.
   assert.match(env.styles[0].textContent, /min-tile: 76px/, 'cold-start mounts default CSS before discovery settles')
   assert.equal(describeCalls, 1, 'initial discovery is in flight while Grid subscribes')
