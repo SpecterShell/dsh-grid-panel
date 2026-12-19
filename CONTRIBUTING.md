@@ -2,26 +2,26 @@
 
 [简体中文](<CONTRIBUTING.zh.md>)
 
-For a bug report, include the plugin and DSH versions, browser, reproduction steps and relevant configuration. Screenshots help with layout issues. Remove private session content and credentials before sharing logs. See [the security policy](<SECURITY.md>) for vulnerability reports.
+When reporting a bug, include the plugin version, DSH version, browser, reproduction steps, and relevant configuration. Screenshots help with layout issues. Strip private session data and credentials before sharing logs. For vulnerability reports, see [the security policy](<SECURITY.md>).
 
-For a larger change, open an issue to discuss the intended behavior before writing it. Keep pull requests focused and describe how you checked the result.
+Open an issue first for larger changes so we can agree on the expected behavior. Keep pull requests focused and explain how you verified the change.
 
 ## Development
 
-Use a Node.js version allowed by [the package manifest](<package.json>) and pnpm 12.18.0, matching CI. Install dependencies with `pnpm install --frozen-lockfile`, then run `pnpm run check` before submitting a pull request. This runs typechecking, builds the plugin and runs the tests. CI checks Node.js 22 and 24 and validates the package archive.
+Use a Node.js version permitted by [package.json](<package.json>) and pnpm 12.18.0 to match CI. Install dependencies with `pnpm install --frozen-lockfile`, then run `pnpm run check` before opening a pull request. This runs typechecking, builds both bundles, and executes the test suite. CI verifies Linux on Node.js 22 and 24, validates the packed archive, and runs the DSH 0.3.0-rc.2 proof on Linux and Windows.
 
-The browser plugin entry is [src/index.ts](<src/index.ts>). Build output goes to `lib/`. Edit source files and rebuild instead of editing generated files.
+The host entry is [src/host.ts](<src/host.ts>) (built to `lib/index.js`) and the browser entry is [src/client.ts](<src/client.ts>) (built to `lib/client.js`, bundling [src/index.ts](<src/index.ts>), [src/settings.ts](<src/settings.ts>), and [src/ui-primitives.ts](<src/ui-primitives.ts>)). Edit source files and rebuild; leave generated files in `lib/` untouched.
 
 ## Layout and locale changes
 
-The host’s CSS-module class names are generated. Locate panel navigation through its structure, accessibility attributes and geometry. Grid styles belong only in the expanded sidebar. The collapsed 56 px rail must keep the host layout.
+Host CSS-module class names are generated at build time, so locate panel navigation through DOM structure, accessibility attributes, and geometry. Apply grid styles only in the expanded global sidebar; the collapsed 56 px rail keeps the host layout. Keep `lib/client.js` decoupled from internal DSH Client packages so only `react` is required at runtime.
 
-For a layout change, check expanded and collapsed states, narrow viewports, active and pinned panels, keyboard navigation and focus. Include screenshots and the DSH version you used. Automated tests do not replace checking the plugin in DSH.
+For layout changes, verify expanded and collapsed states, narrow viewports, active and pinned panels, badge overlays, `ds-bot` settings navigation, keyboard navigation, and focus rings. Include screenshots and the DSH version you tested on, since unit tests cover DOM logic but cannot catch visual regressions in the live host.
 
-Manage the local installation through `dsh plugin`, following [the README](<README.md#install>). Do not edit a profile’s package manifest manually.
+Manage local installations through `dsh plugin` as shown in [the README](<README.md#install>). Do not edit a profile's package manifest by hand.
 
-Keep the English and Chinese docs aligned when behavior changes. Locale dictionaries live in `locale/`; add new keys to every language and rebuild, since the browser bundle carries them.
+Keep all three READMEs (English, Chinese, and German) and both contributing guides in sync when behavior changes. Locale dictionaries live in `locale/`; add new keys to every language and rebuild so the browser bundle picks them up.
 
 ## Release artifacts
 
-The [release workflow](<.github/workflows/release.yml>) reuses [CI](<.github/workflows/ci.yml>) for a `v*` tag or a manual run. It uploads the validated package archive as a GitHub Actions artifact retained for 14 days, attests its build provenance, and attaches the archive, the Sigstore bundle and its DSSE envelope to the GitHub release for offline verification. A tag must match the package version exactly, such as `v0.2.0` for version `0.2.0`. On a tag, the workflow also publishes the archive to npm with provenance through trusted publishing, which requires the package to be linked to this repository and workflow on npmjs.com. Manual runs validate and attest without publishing. Update the version and validate the changes before tagging.
+The [release workflow](<.github/workflows/release.yml>) reuses [CI](<.github/workflows/ci.yml>) on any `v*` tag or manual run. It uploads the validated package archive as a GitHub Actions artifact (retained for 14 days), generates a build-provenance attestation, and attaches the archive, Sigstore bundle, and DSSE envelope to the GitHub release for offline verification. Tags must match `package.json` exactly, such as `v0.4.0` for version `0.4.0`. On a tag, the workflow also publishes the archive to npm with provenance via trusted publishing once the package is linked to this repository and workflow on npmjs.com. Manual runs validate and attest without publishing. Update `package.json` and `CHANGELOG.md` and verify CI before tagging.
