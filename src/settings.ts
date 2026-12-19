@@ -10,8 +10,8 @@
  * client reads the new values on the next page load.
  */
 import { createElement as h } from 'react'
-import { SegmentedControl, SettingsForm, SettingsFormModel, SettingsValueField, settingsNumberField } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { SettingsFieldSpec, SettingsFormScope, SettingsFormShell, SettingsFieldState } from '@deepseek-ai/dsh-client-ui-primitives'
+import { SegmentedControl, SettingsForm, SettingsFormModel, SettingsValueField, settingsNumberField } from './ui-primitives.ts'
+import type { SettingsFieldSpec, SettingsFormScope, SettingsFormShell, SettingsFieldState } from './ui-primitives.ts'
 import type { ResolvedGridPanelConfig } from './config.ts'
 
 /** The slice of the client slots service this card uses. */

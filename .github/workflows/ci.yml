@@ -58,14 +58,14 @@ jobs:
           const files = new Set(entries.filter((entry) => !entry.endsWith('/')))
           for (const file of [
             'package.json', 'lib/index.js', 'lib/index.d.ts', 'lib/client.js',
-            'cordis.patch.yml', 'icon.svg', 'LICENSE', 'README.md', 'README.zh.md',
+            'cordis.patch.yml', 'icon.svg', 'LICENSE', 'CHANGELOG.md', 'README.md', 'README.zh.md',
             'locale/en.json', 'locale/zh.json',
           ]) {
             assert(files.has('package/' + file), 'Missing package file: ' + file)
           }
           for (const entry of entries) {
             assert(!entry.split('/').includes('..'), 'Unexpected archive path: ' + entry)
-            assert(/^package\/(?:package\.json|LICENSE|README(?:\.[a-z]+)?\.md|cordis\.patch\.yml|icon\.svg|(?:lib|locale)\/.*)$/.test(entry), 'Unexpected package file: ' + entry)
+            assert(/^package\/(?:package\.json|LICENSE|CHANGELOG\.md|README(?:\.[a-z]+)?\.md|cordis\.patch\.yml|icon\.svg|(?:lib|locale)\/.*)$/.test(entry), 'Unexpected package file: ' + entry)
           }
           const manifest = JSON.parse(execFileSync('tar', ['-xOf', archive, 'package/package.json'], { encoding: 'utf8' }))
           assert.equal(manifest.name, '@spectershell/dsh-grid-panel')

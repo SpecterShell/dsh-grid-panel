@@ -85,9 +85,9 @@ test('host entry serves the live config over the exact route', () => {
   assert.equal(routes.length, 0)
 })
 
-test('browser artifacts contain no server imports or host machinery, and fetch only the config route', async () => {
+test('browser artifacts contain no server imports, host machinery, or internal DSH client UI packages, and fetch only the config route', async () => {
   const source = await readFile(new URL('lib/client.js', root), 'utf8')
-  assert.doesNotMatch(source, /node:|api\/bootstrap|webServer|createRouteHandler|GridPanelService/)
+  assert.doesNotMatch(source, /node:|api\/bootstrap|webServer|createRouteHandler|GridPanelService|dsh-client-ui-primitives/)
   for (const match of source.matchAll(/fetch\(\s*['"`]([^'"`]+)['"`]/g)) {
     assert.equal(match[1], '/grid-panel/config.json')
   }

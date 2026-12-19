@@ -1,6 +1,6 @@
 {
   "name": "@spectershell/dsh-grid-panel",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "publishConfig": {
     "access": "public",
     "provenance": true
@@ -36,6 +36,7 @@
     "cordis.patch.yml",
     "icon.svg",
     "LICENSE",
+    "CHANGELOG.md",
     "README.md",
     "README.zh.md",
     "README.de.md"

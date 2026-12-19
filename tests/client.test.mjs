@@ -809,23 +809,13 @@ test('populated DSH boot config skips HTTP fallback while still mounting setting
       return () => {}
     },
   }
-  const primitivesStub = {
-    settingsNumberField: field => ({ field }),
-    SettingsFormModel: class {
-      bind(fn) { return fn }
-      shell() { return {} }
-      field() { return {} }
-      actions() { return { edit() {}, resetField() {}, save() {}, discard() {} } }
-      dispose() {}
-    },
-  }
   const client = await loadClient(t, {
     ...env.globals,
     fetch: () => {
       fetchCalls += 1
       assert.fail('must not fetch when boot config is provided')
     },
-  }, primitivesStub)
+  })
   // DSH 0.3.0-rc.2 passes the resolved volatile host config via `__DSH_BOOT__.entries`.
   assert.equal(
     client.apply(env.ctx, { minTileSize: 76, compactTileSize: 68, gap: 4, labelAlign: 'middle' }),
@@ -871,20 +861,10 @@ test('empty Cordis default config {} still mounts settings card, live configForm
       return () => {}
     },
   }
-  const primitivesStub = {
-    settingsNumberField: field => ({ field }),
-    SettingsFormModel: class {
-      bind(fn) { return fn }
-      shell() { return {} }
-      field() { return {} }
-      actions() { return { edit() {}, resetField() {}, save() {}, discard() {} } }
-      dispose() {}
-    },
-  }
   const client = await loadClient(t, {
     ...env.globals,
     fetch: async () => ({ ok: true, json: async () => ({ minTileSize: 88 }) }),
-  }, primitivesStub)
+  })
   const ready = client.apply(env.ctx, {})
   assert.equal(typeof ready?.then, 'function', 'empty {} config returns fallback promise instead of treating {} as explicit override')
   await ready
@@ -921,7 +901,6 @@ test('empty Cordis default config {} still mounts settings card, live configForm
 test('real DSH 0.3.0-rc.2 ConfigForms + SettingsFormModel proof: ready, save, failed save, draft discard, namespace replacement, unavailable', async t => {
   const { existsSync, readFileSync } = await import('node:fs')
   const { execFileSync } = await import('node:child_process')
-  const { stripTypeScriptTypes } = await import('node:module')
   const { join } = await import('node:path')
   const { pathToFileURL } = await import('node:url')
   const vm = await import('node:vm')
@@ -941,10 +920,9 @@ test('real DSH 0.3.0-rc.2 ConfigForms + SettingsFormModel proof: ready, save, fa
     } catch { /* ignored */ }
   }
   const uiSettingsBundle = dshRoot && join(dshRoot, 'node_modules', '@deepseek-ai', 'dsh-client-ui-settings', 'lib', 'client.js')
-  const formModelSource = dshRoot && join(dshRoot, 'node_modules', '@deepseek-ai', 'dsh-client-ui-primitives', 'src', 'client', 'settings-form', 'form-model.ts')
   const cordisPath = dshRoot && join(dshRoot, 'node_modules', '@deepseek-ai', 'cordis', 'lib', 'index.js')
   const dshPkgPath = dshRoot && join(dshRoot, 'package.json')
-  if (!dshPkgPath || !existsSync(dshPkgPath) || !uiSettingsBundle || !existsSync(uiSettingsBundle) || !existsSync(formModelSource) || !existsSync(cordisPath)) {
+  if (!dshPkgPath || !existsSync(dshPkgPath) || !uiSettingsBundle || !existsSync(uiSettingsBundle) || !existsSync(cordisPath)) {
     if (process.env.REQUIRE_DSH_HOST === '1' || process.env.DSH_PACKAGE_ROOT) {
       assert.fail(`Required @deepseek-ai/dsh host packages not found under ${dshRoot ?? '(unset)'}`)
     }
@@ -1009,25 +987,6 @@ test('real DSH 0.3.0-rc.2 ConfigForms + SettingsFormModel proof: ready, save, fa
     if (name === '@deepseek-ai/schemastery') return { __esModule: true, ...schemastery, default: schemastery.default }
     throw new Error(`unexpected ui-settings require: ${name}`)
   })
-
-  // Load real rc.2 SettingsFormModel via Node's built-in type stripper.
-  const formModelText = readFileSync(formModelSource, 'utf8')
-    .replace(
-      /constructor\(\s*private readonly scope: SettingsFormScope<T>,/u,
-      'private readonly scope!: SettingsFormScope<T>;\n  constructor(scope: SettingsFormScope<T>,',
-    )
-    .replace(
-      'this.specs = new Map(specs.map(spec => [spec.field, spec]))',
-      'this.scope = scope; this.specs = new Map(specs.map(spec => [spec.field, spec]))',
-    )
-  const stripped = stripTypeScriptTypes(formModelText, { mode: 'strip' })
-    .replace(/import\s+\{[^}]*\}\s+from\s+['"]@deepseek-ai\/dsh-client-store['"];?/u, '')
-    .replace(/\bexport\s+/gu, '')
-  const formModelExports = vm.runInNewContext(
-    `${stripped}\n;({ SettingsFormModel, settingsNumberField })`,
-    { createSnapshotStore, Promise, Set, Map, Object, Array, Number, String, JSON, structuredClone },
-  )
-  const { SettingsFormModel, settingsNumberField } = formModelExports
 
   let revision = 1
   let currentValue = { minTileSize: 100, compactTileSize: 70, gap: 6, labelAlign: 'middle' }
@@ -1129,7 +1088,15 @@ test('real DSH 0.3.0-rc.2 ConfigForms + SettingsFormModel proof: ready, save, fa
 
   const candidate = nav([button()])
   const env = environment(candidate)
+  let registeredCard = null
   env.ctx.configForms = configForms
+  env.ctx.slots = {
+    inject(_key, cb) { return cb() },
+    register(opts) {
+      registeredCard = opts.inject()
+      return () => { registeredCard = null }
+    },
+  }
   let resolveSlowFetch
   const client = await loadClient(t, {
     ...env.globals,
@@ -1169,32 +1136,30 @@ test('real DSH 0.3.0-rc.2 ConfigForms + SettingsFormModel proof: ready, save, fa
   assert.match(envWarm.styles[0].textContent, /min-tile: 100px/)
   envWarm.dispose()
 
-  // Stage an unsaved draft via real SettingsFormModel: committed CSS must stay at 100px!
-  const scope = configForms.get('include:dsh-grid-panel')
-  const model = new SettingsFormModel(scope, [settingsNumberField('minTileSize')])
-  t.after(() => model.dispose())
-  const actions = model.actions()
-  actions.edit('minTileSize', '132')
-  assert.equal(model.shell().dirty, true, 'draft is staged in SettingsFormModel')
+  // Stage an unsaved draft via the bundled SettingsFormModel: committed CSS must stay at 100px!
+  assert.ok(registeredCard, 'bundled settings card mounted on plugins.bundle.config')
+  const cardStore = registeredCard.hooks.gridPanelCard
+  registeredCard.edit('minTileSize', '132')
+  assert.equal(cardStore.getSnapshot().dirty, true, 'draft is staged in bundled SettingsFormModel')
   assert.match(env.styles[0].textContent, /min-tile: 100px/, 'unsaved draft must not alter live CSS')
 
   // Discard draft -> still 100px.
-  actions.discard()
-  assert.equal(model.shell().dirty, false, 'discard clears staged draft')
+  registeredCard.discard()
+  assert.equal(cardStore.getSnapshot().dirty, false, 'discard clears staged draft')
   assert.match(env.styles[0].textContent, /min-tile: 100px/, 'discarded draft leaves committed CSS intact')
 
   // Failed save -> committed snapshot and live CSS remain at 100px.
-  actions.edit('minTileSize', '136')
+  registeredCard.edit('minTileSize', '136')
   failNextWrite = true
-  await model.save()
-  assert.equal(model.shell().failed, true, 'failed save marks form failed')
+  registeredCard.save()
+  await waitFor(() => cardStore.getSnapshot().failed === true, 'failed save status')
   assert.match(env.styles[0].textContent, /min-tile: 100px/, 'failed save leaves committed CSS intact')
 
   // Successful committed save -> live CSS updates immediately without reload!
   failNextWrite = false
-  await model.save()
-  assert.equal(model.shell().failed, false, 'committed save clears failure')
-  assert.equal(model.shell().dirty, false, 'committed save clears dirty draft')
+  registeredCard.save()
+  await waitFor(() => !cardStore.getSnapshot().saving && !cardStore.getSnapshot().dirty, 'committed save settles')
+  assert.equal(cardStore.getSnapshot().failed, false, 'committed save clears failure')
   assert.match(env.styles[0].textContent, /min-tile: 136px/, 'committed save updates live CSS immediately')
 
   // Direct namespace replacement (`include:dsh-grid-panel` -> `dsh-grid-panel`) without empty gap!

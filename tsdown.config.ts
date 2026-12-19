@@ -15,13 +15,13 @@ export default defineConfig([
     outExtensions: () => ({ js: '.js', dts: '.d.ts' }),
   },
   {
-    // The installed client entry adds the settings form, whose React and
-    // ui-primitives imports resolve from the browser module table.
+    // The installed client entry adds the settings form; only React resolves
+    // from the browser module table (no internal DSH client packages).
     entry: { client: 'src/client.ts' },
     outDir: 'lib',
     format: 'cjs',
     inputOptions: { platform: 'browser' },
-    deps: { neverBundle: ['react', 'react/jsx-runtime', '@deepseek-ai/dsh-client-ui-primitives'] },
+    deps: { neverBundle: ['react'] },
     target: 'chrome120',
     dts: false,
     sourcemap: false,
