@@ -63,7 +63,8 @@
     "build": "tsdown",
     "typecheck": "tsc --noEmit",
     "test": "pnpm run build && node --test tests/*.test.mjs",
-    "check": "pnpm run typecheck && pnpm test"
+    "check:links": "node .github/scripts/check-markdown-links.mjs",
+    "check": "pnpm run typecheck && pnpm test && pnpm run check:links"
   },
   "dependencies": {
     "@deepseek-ai/schemastery": "^3.20.1"

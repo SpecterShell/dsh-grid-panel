@@ -58,8 +58,8 @@ jobs:
           const files = new Set(entries.filter((entry) => !entry.endsWith('/')))
           for (const file of [
             'package.json', 'lib/index.js', 'lib/index.d.ts', 'lib/client.js',
-            'cordis.patch.yml', 'icon.svg', 'LICENSE', 'CHANGELOG.md', 'README.md', 'README.zh.md',
-            'locale/en.json', 'locale/zh.json',
+            'cordis.patch.yml', 'icon.svg', 'LICENSE', 'CHANGELOG.md', 'README.md', 'README.zh.md', 'README.de.md',
+            'locale/en.json', 'locale/zh.json', 'locale/de.json',
           ]) {
             assert(files.has('package/' + file), 'Missing package file: ' + file)
           }
@@ -144,3 +144,13 @@ jobs:
           $archive = Join-Path $env:RUNNER_TEMP $packJson[0].filename
           node .github/scripts/verify-packed-consumer.mjs --archive $archive --dsh-root $dshRoot
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+  links:
+    name: Markdown links
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: node .github/scripts/check-markdown-links.mjs

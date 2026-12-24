@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile, readdir } from 'node:fs/promises'
 import test from 'node:test'
+import vm from 'node:vm'
 import * as registration from '@spectershell/dsh-grid-panel'
 
 const root = new URL('../', import.meta.url)
@@ -8,6 +9,7 @@ const root = new URL('../', import.meta.url)
 test('package registers a settings-serving host entry and web-only locale-injected bundle', async () => {
   const manifest = JSON.parse(await readFile(new URL('package.json', root), 'utf8'))
   assert.equal(manifest.engines.dsh, '>=0.2.1-rc.5 <0.3.0-0 || >=0.3.0-rc.1 <0.4.0-0')
+  assert.equal(manifest.dsh.engines, undefined, 'legacy dsh.engines must not be declared')
   assert.equal(manifest.dsh.bundle.patch, './cordis.patch.yml')
   assert.deepEqual(manifest.dsh.client, {
     platform: 'web',
@@ -94,4 +96,43 @@ test('browser artifacts contain no server imports, host machinery, or internal D
   const entries = await readdir(new URL('src/', root), { withFileTypes: true })
   assert.ok(entries.every(entry => entry.isFile()))
   assert.ok(!entries.some(entry => entry.name === 'routes.ts'))
+})
+
+test('browser client bundle registers its package id and eagerly requires only react at load time', async () => {
+  const manifest = JSON.parse(await readFile(new URL('package.json', root), 'utf8'))
+  const source = await readFile(new URL('lib/client.js', root), 'utf8')
+  let registered = null
+  vm.runInNewContext(source, {
+    window: {
+      __ModuleLoader__: {
+        load(entry) {
+          registered = entry
+        },
+      },
+    },
+    console,
+    setTimeout,
+    clearTimeout,
+    setInterval,
+    clearInterval,
+  })
+  assert.ok(registered, 'lib/client.js must call window.__ModuleLoader__.load')
+  assert.equal(registered.id, manifest.name, 'ModuleLoader id must match package.json name')
+
+  const required = new Set()
+  const reactStub = {
+    createElement: () => null,
+    useState: init => [typeof init === 'function' ? init() : init, () => {}],
+    useEffect: () => {},
+    useMemo: fn => fn(),
+    useCallback: fn => fn,
+    useRef: init => ({ current: init }),
+  }
+  const exported = registered.factory(name => {
+    required.add(name)
+    if (name === 'react') return reactStub
+    throw new Error(`unexpected external browser dependency: ${name}`)
+  })
+  assert.deepEqual([...required], ['react'], 'browser client bundle may only require react')
+  assert.equal(typeof exported.apply, 'function')
 })

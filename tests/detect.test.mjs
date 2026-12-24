@@ -85,3 +85,19 @@ test('findPanelNavigation reads each candidate bounding rect at most once', () =
   assert.equal(findPanelNavigation({ querySelectorAll: () => [lower, upper] }), upper)
   assert.equal(reads, 2)
 })
+
+test('panel detection succeeds with arbitrary class names and queries nav without class selectors', () => {
+  for (const [navClass, btnClass] of [['alpha_9f3a1', 'beta__k8p2q0'], ['z7k2q0', 'x1m9w3'], ['foo-bar', 'baz-qux']]) {
+    const first = { ...button({ active: true }), className: btnClass }
+    const second = { ...button(), className: btnClass }
+    const candidate = { ...nav([first, second], 240, 100, 12), className: navClass }
+    assert.ok(panelNavigationScore(candidate) >= 8, `should match with arbitrary classes ${navClass}/${btnClass}`)
+    const root = {
+      querySelectorAll(selector) {
+        assert.equal(selector, 'nav', `findPanelNavigation must query bare 'nav', got ${selector}`)
+        return [candidate]
+      },
+    }
+    assert.equal(findPanelNavigation(root), candidate)
+  }
+})
