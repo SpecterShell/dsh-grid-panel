@@ -898,7 +898,7 @@ test('empty Cordis default config {} still mounts settings card, live configForm
   envHttp.dispose()
 })
 
-test('real DSH 0.3.0-rc.2 ConfigForms + SettingsFormModel proof: ready, save, failed save, draft discard, namespace replacement, unavailable', async t => {
+test('real DSH 0.3.x ConfigForms + SettingsFormModel proof: ready, save, failed save, draft discard, namespace replacement, unavailable', async t => {
   const { existsSync, readFileSync } = await import('node:fs')
   const { execFileSync } = await import('node:child_process')
   const { join } = await import('node:path')
@@ -923,18 +923,26 @@ test('real DSH 0.3.0-rc.2 ConfigForms + SettingsFormModel proof: ready, save, fa
   const cordisPath = dshRoot && join(dshRoot, 'node_modules', '@deepseek-ai', 'cordis', 'lib', 'index.js')
   const dshPkgPath = dshRoot && join(dshRoot, 'package.json')
   if (!dshPkgPath || !existsSync(dshPkgPath) || !uiSettingsBundle || !existsSync(uiSettingsBundle) || !existsSync(cordisPath)) {
-    if (process.env.REQUIRE_DSH_HOST === '1' || process.env.DSH_PACKAGE_ROOT) {
+    if (process.env.REQUIRE_DSH_HOST === '1' || process.env.DSH_PACKAGE_ROOT || process.env.EXPECTED_DSH_VERSION) {
       assert.fail(`Required @deepseek-ai/dsh host packages not found under ${dshRoot ?? '(unset)'}`)
     }
-    t.skip('Installed @deepseek-ai/dsh 0.3.0-rc.2 client packages not found')
+    t.skip('Installed @deepseek-ai/dsh 0.3.x client packages not found')
     return
   }
   const dshManifest = JSON.parse(readFileSync(dshPkgPath, 'utf8'))
-  assert.equal(
-    dshManifest.version,
-    '0.3.0-rc.2',
-    `Expected exact @deepseek-ai/dsh@0.3.0-rc.2 host, found ${dshManifest.version}`,
+  assert.match(
+    String(dshManifest.version),
+    /^0\.3\.\d+(?:-[0-9A-Za-z.-]+)?$/,
+    `Expected @deepseek-ai/dsh 0.3.x host, found ${dshManifest.version}`,
   )
+  const expectedDshVersion = process.env.EXPECTED_DSH_VERSION
+  if (expectedDshVersion) {
+    assert.equal(
+      dshManifest.version,
+      expectedDshVersion,
+      `Expected exact @deepseek-ai/dsh@${expectedDshVersion} host, found ${dshManifest.version}`,
+    )
+  }
 
   const cordis = await import(pathToFileURL(cordisPath).href)
   const schemastery = await import('@deepseek-ai/schemastery')

@@ -8,7 +8,7 @@ Open an issue first for larger changes so we can agree on the expected behavior.
 
 ## Development
 
-Use a Node.js version permitted by [package.json](<package.json>) and pnpm 12.18.0 to match CI. Install dependencies with `pnpm install --frozen-lockfile`, then run `pnpm run check` before opening a pull request. This runs typechecking, builds both bundles, and executes the test suite. CI verifies Linux on Node.js 22 and 24, validates the packed archive, and runs the DSH 0.3.0-rc.2 proof on Linux and Windows.
+Use a Node.js version permitted by [package.json](<package.json>) and pnpm 12.18.0 to match CI. Install dependencies with `pnpm install --frozen-lockfile`, then run `pnpm run check` before opening a pull request. This runs typechecking, builds both bundles, and executes the test suite. CI verifies Linux on Node.js 22 and 24, validates the packed archive, and runs the DSH 0.3.0-rc.4 proof on Linux and Windows.
 
 The host entry is [src/host.ts](<src/host.ts>) (built to `lib/index.js`) and the browser entry is [src/client.ts](<src/client.ts>) (built to `lib/client.js`, bundling [src/index.ts](<src/index.ts>), [src/settings.ts](<src/settings.ts>), and [src/ui-primitives.ts](<src/ui-primitives.ts>)). Edit source files and rebuild; leave generated files in `lib/` untouched.
 

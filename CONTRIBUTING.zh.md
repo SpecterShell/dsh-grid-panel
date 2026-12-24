@@ -8,7 +8,7 @@
 
 ## 开发
 
-使用 [package.json](<package.json>) 允许的 Node.js 版本以及与 CI 一致的 pnpm 12.18.0。先运行 `pnpm install --frozen-lockfile` 安装依赖，提交 pull request 前执行 `pnpm run check` 完成类型检查、构建和测试。CI 会在 Linux 上测试 Node.js 22 和 24、校验打包归档，并在 Linux 和 Windows 的实际 DSH 0.3.0-rc.2 环境中完成验证。
+使用 [package.json](<package.json>) 允许的 Node.js 版本以及与 CI 一致的 pnpm 12.18.0。先运行 `pnpm install --frozen-lockfile` 安装依赖，提交 pull request 前执行 `pnpm run check` 完成类型检查、构建和测试。CI 会在 Linux 上测试 Node.js 22 和 24、校验打包归档，并在 Linux 和 Windows 的实际 DSH 0.3.0-rc.4 环境中完成验证。
 
 宿主入口是 [src/host.ts](<src/host.ts>)（构建到 `lib/index.js`），浏览器入口是 [src/client.ts](<src/client.ts>)（构建到 `lib/client.js`，包含 [src/index.ts](<src/index.ts>)、[src/settings.ts](<src/settings.ts>) 和 [src/ui-primitives.ts](<src/ui-primitives.ts>)）。请修改源文件后重新构建，不要直接编辑 `lib/` 下的产物。
 

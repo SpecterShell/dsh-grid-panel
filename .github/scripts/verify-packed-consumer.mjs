@@ -27,7 +27,11 @@ const archive = resolve(rawArchive)
 const dshRoot = resolve(rawDshRoot)
 
 const dshPkg = JSON.parse(readFileSync(join(dshRoot, 'package.json'), 'utf8'))
-assert.equal(dshPkg.version, '0.3.0-rc.2', `Expected exact DSH 0.3.0-rc.2 host, found ${dshPkg.version}`)
+const expectedDshVersion = argValue('--expected-dsh-version') ?? process.env.EXPECTED_DSH_VERSION
+assert.match(String(dshPkg.version), /^0\.3\.\d+(?:-[0-9A-Za-z.-]+)?$/, `Expected DSH 0.3.x host, found ${dshPkg.version}`)
+if (expectedDshVersion) {
+  assert.equal(dshPkg.version, expectedDshVersion, `Expected exact DSH ${expectedDshVersion} host, found ${dshPkg.version}`)
+}
 
 const isWin = process.platform === 'win32'
 const work = mkdtempSync(join(tmpdir(), 'dsh-grid-consumer-'))
@@ -145,7 +149,7 @@ assert.throws(
   \`Undeclared host package ${undeclaredHostPkg} must not resolve from packed consumer\`,
 )
 
-console.log('Packed dsh-grid-panel ESM consumer proof OK (DSH 0.3.0-rc.2, schemastery ' + schemasteryPkg.version + ', undeclared host pkg blocked: ${undeclaredHostPkg})')
+console.log('Packed dsh-grid-panel ESM consumer proof OK (DSH ' + ${JSON.stringify(dshPkg.version)} + ', schemastery ' + schemasteryPkg.version + ', undeclared host pkg blocked: ${undeclaredHostPkg})')
 `, 'utf8')
 
   execFileSync(process.execPath, [verifyScript], { cwd: work, stdio: 'inherit' })
