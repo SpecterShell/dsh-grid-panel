@@ -2,13 +2,13 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.4.0] - 2026-12-19
+## [0.4.0] - 2026-12-27
 
 ### Added
 
-- Support for DeepSeek Harness `0.3.0-rc.1` / `0.3.0-rc.2` (`engines.dsh: >=0.2.1-rc.5 <0.3.0-0 || >=0.3.0-rc.1 <0.4.0-0`).
+- Support for DeepSeek Harness `0.3.x` and `0.4.x` (`engines.dsh: >=0.2.1-rc.5 <0.3.0-0 || >=0.3.0-rc.1 <0.4.0-0 || >=0.4.0-alpha.3 <0.5.0-0`).
 - Live settings card integration on the Plugins detail page backed by DSH `configForms`, applying saved layout changes immediately without a page reload.
-- Real DSH `0.3.0-rc.2` host proofs and packed ESM consumer verification on Linux and Windows CI.
+- Host integration tests and packed ESM consumer verification on Linux and Windows CI against DSH `0.3.0-rc.5`, `0.4.0-alpha.3`, and `0.4.0-rc.1` (including Cordis `4.3.0` / Schemastery `3.21.0` interop and `remote.settings` -> `remote:settings` normalization).
 
 ### Changed
 
