@@ -8,7 +8,7 @@ Ein DeepSeek-Harness-Plugin, das die Schaltflächen zum Öffnen der Panels in de
 
 ## Installation
 
-Erfordert Node.js 22.23.0 oder neuer, pnpm und DSH `>=0.2.1-rc.5 <0.3.0-0 || >=0.3.0-rc.1 <0.4.0-0`.
+Erfordert Node.js 22.23.0 oder neuer, pnpm und DSH `>=0.2.1-rc.5 <0.3.0-0 || >=0.3.0-rc.1 <0.4.0-0 || >=0.4.0-alpha.3 <0.5.0-0`.
 
 ```bash
 dsh plugin --profile web add @spectershell/dsh-grid-panel

@@ -8,7 +8,7 @@
 
 ## 安装
 
-需要 Node.js 22.23.0 及以上、pnpm，以及 DSH `>=0.2.1-rc.5 <0.3.0-0 || >=0.3.0-rc.1 <0.4.0-0`。
+需要 Node.js 22.23.0 及以上、pnpm，以及 DSH `>=0.2.1-rc.5 <0.3.0-0 || >=0.3.0-rc.1 <0.4.0-0 || >=0.4.0-alpha.3 <0.5.0-0`。
 
 ```bash
 dsh plugin --profile web add @spectershell/dsh-grid-panel

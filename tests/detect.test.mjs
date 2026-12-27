@@ -68,6 +68,17 @@ test('rejects ds-bot settings leftbar and non-panel navigations', () => {
   slotted.querySelector = selector => selector.includes('sidebar.panellist') ? {} : null
   assert.ok(panelNavigationScore(slotted) >= 8)
   assert.equal(findPanelNavigation({ querySelectorAll: () => [dsBotNav, slotted] }), slotted)
+
+  // DSH 0.4.0 MyPluginsWorkspace nav has a searchbox container, group containers, and buttons
+  // without sidebar panel slots; it must never be treated as the global sidebar panel nav.
+  const pluginWorkspaceNav = nav([
+    { tagName: 'DIV', querySelector: () => null },
+    { tagName: 'DIV', querySelector: () => button({ active: true }) },
+    { tagName: 'DIV', querySelector: () => null },
+  ], 240, 80, 56)
+  assert.equal(panelNavigationScore(pluginWorkspaceNav), -1)
+  assert.equal(findPanelNavigation({ querySelectorAll: () => [pluginWorkspaceNav] }), null)
+  assert.equal(findPanelNavigation({ querySelectorAll: () => [pluginWorkspaceNav, slotted] }), slotted)
 })
 
 test('findPanelNavigation reads each candidate bounding rect at most once', () => {
