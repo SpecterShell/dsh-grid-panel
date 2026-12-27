@@ -23,12 +23,12 @@ jobs:
       attestations: write
       contents: write
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: dsh-grid-panel-${{ github.sha }}
       - name: Attest build provenance
         id: attest
-        uses: actions/attest-build-provenance@v4
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: '*.tgz'
       # Attach the archive, the Sigstore bundle and its DSSE envelope to the
@@ -76,15 +76,15 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
       # Trusted publishing (OIDC) requires npm 11.5.1 or later. The package
       # must be linked to this repository and workflow on npmjs.com first.
       - name: Update npm for trusted publishing
-        run: npm install --global npm@latest
+        run: npm install --global npm@12.2.3
       - name: Download validated archive
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: dsh-grid-panel-${{ github.sha }}
       # Staged publishing: the package is staged for later promotion instead
