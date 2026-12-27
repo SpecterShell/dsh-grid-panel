@@ -15,18 +15,11 @@ on:
 permissions:
   contents: read
 
-env:
-  DSH_VERSION: '0.3.0-rc.4'
-
 jobs:
-  check:
-    name: Node ${{ matrix.node }}
+  check-node22:
+    name: Node 22
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        node: [22, 24]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -34,7 +27,52 @@ jobs:
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: ${{ matrix.node }}
+          node-version: 22
+          cache: pnpm
+      - name: Install dependencies
+        # Lifecycle scripts are skipped so a lockfile from a pull request
+        # cannot execute code during installation.
+        run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Typecheck
+        run: pnpm run typecheck
+      - name: Build and test
+        run: pnpm test
+      - name: Pack and validate archive
+        shell: bash
+        run: |
+          npm pack --ignore-scripts --json --pack-destination "$RUNNER_TEMP" > "$RUNNER_TEMP/package-pack-node22.json"
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict'
+          import { execFileSync } from 'node:child_process'
+          import { readFileSync } from 'node:fs'
+          import { join } from 'node:path'
+
+          const [result] = JSON.parse(readFileSync(join(process.env.RUNNER_TEMP, 'package-pack-node22.json'), 'utf8'))
+          const archive = join(process.env.RUNNER_TEMP, result.filename)
+          const manifest = JSON.parse(execFileSync('tar', ['-xOf', archive, 'package/package.json'], { encoding: 'utf8' }))
+          assert.equal(manifest.name, '@spectershell/dsh-grid-panel')
+          assert.equal(manifest.engines.dsh, '>=0.2.1-rc.5 <0.3.0-0 || >=0.3.0-rc.1 <0.4.0-0 || >=0.4.0-alpha.3 <0.5.0-0')
+          console.log('Validated Node 22 archive ' + result.filename)
+          NODE
+
+  check:
+    name: Node 24 / DSH ${{ matrix.dsh }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        dsh: ['0.3.0-rc.5', '0.4.0-alpha.3', '0.4.0-rc.1']
+    env:
+      DSH_VERSION: ${{ matrix.dsh }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
           cache: pnpm
       - name: Install dependencies
         # Lifecycle scripts are skipped so a lockfile from a pull request
@@ -73,6 +111,7 @@ jobs:
           const manifest = JSON.parse(execFileSync('tar', ['-xOf', archive, 'package/package.json'], { encoding: 'utf8' }))
           assert.equal(manifest.name, '@spectershell/dsh-grid-panel')
           assert.equal(manifest.repository.url, 'git+https://github.com/SpecterShell/dsh-grid-panel.git')
+          assert.equal(manifest.engines.dsh, '>=0.2.1-rc.5 <0.3.0-0 || >=0.3.0-rc.1 <0.4.0-0 || >=0.4.0-alpha.3 <0.5.0-0')
           for (const entry of [manifest.main, manifest.types, manifest.exports['./client'], manifest.dsh.bundle.patch]) {
             assert.equal(typeof entry, 'string', 'Missing package entry point')
             assert(files.has('package/' + entry.replace(/^\.\//, '')), 'Missing entry point: ' + entry)
@@ -84,23 +123,20 @@ jobs:
           console.log('Validated ' + result.filename + ' (' + files.size + ' files)')
           NODE
       - name: Install pinned DSH host
-        if: ${{ matrix.node == 24 }}
         run: npm install --global --no-audit --no-fund "@deepseek-ai/dsh@${{ env.DSH_VERSION }}"
-      - name: Run mandatory 0.3.x host proof
-        if: ${{ matrix.node == 24 }}
+      - name: Run mandatory host proof
         shell: bash
         run: |
           dsh_root="$(npm root -g)/@deepseek-ai/dsh"
           test -f "$dsh_root/package.json"
           DSH_PACKAGE_ROOT="$dsh_root" REQUIRE_DSH_HOST=1 EXPECTED_DSH_VERSION="${{ env.DSH_VERSION }}" pnpm run check
       - name: Verify exact packed archive in fresh ESM consumer
-        if: ${{ matrix.node == 24 }}
         shell: bash
         run: |
           dsh_root="$(npm root -g)/@deepseek-ai/dsh"
           EXPECTED_DSH_VERSION="${{ env.DSH_VERSION }}" node .github/scripts/verify-packed-consumer.mjs --archive "${{ steps.pack.outputs.archive }}" --dsh-root "$dsh_root"
       - name: Upload package artifact
-        if: ${{ inputs.upload-artifact && matrix.node == 24 }}
+        if: ${{ inputs.upload-artifact && matrix.dsh == '0.3.0-rc.5' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dsh-grid-panel-${{ github.sha }}
@@ -108,10 +144,16 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  proof-dsh-rc2-windows:
-    name: DSH 0.3.x Proof (windows-latest)
+  proof-windows:
+    name: DSH ${{ matrix.dsh }} Proof (windows-latest)
     runs-on: windows-latest
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        dsh: ['0.3.0-rc.5', '0.4.0-alpha.3', '0.4.0-rc.1']
+    env:
+      DSH_VERSION: ${{ matrix.dsh }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -132,7 +174,7 @@ jobs:
             npm-dsh-${{ runner.os }}-
       - name: Install pinned DSH host
         run: npm install --global --cache "${{ runner.temp }}/npm-cache" --no-audit --no-fund "@deepseek-ai/dsh@${{ env.DSH_VERSION }}"
-      - name: Build, run mandatory 0.3.x host proof, and verify packed ESM consumer
+      - name: Build, run mandatory host proof, and verify packed ESM consumer
         shell: pwsh
         run: |
           $dshRoot = Join-Path (npm root -g) '@deepseek-ai/dsh'

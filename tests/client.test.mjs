@@ -898,10 +898,11 @@ test('empty Cordis default config {} still mounts settings card, live configForm
   envHttp.dispose()
 })
 
-test('real DSH 0.3.x ConfigForms + SettingsFormModel proof: ready, save, failed save, draft discard, namespace replacement, unavailable', async t => {
-  const { existsSync, readFileSync } = await import('node:fs')
+test('real DSH 0.3.x / 0.4.x ConfigForms + SettingsFormModel proof: ready, save, failed save, draft discard, namespace replacement, unavailable', async t => {
+  const { existsSync, readFileSync, realpathSync } = await import('node:fs')
   const { execFileSync } = await import('node:child_process')
-  const { join } = await import('node:path')
+  const { createRequire } = await import('node:module')
+  const { dirname, join } = await import('node:path')
   const { pathToFileURL } = await import('node:url')
   const vm = await import('node:vm')
 
@@ -919,21 +920,39 @@ test('real DSH 0.3.x ConfigForms + SettingsFormModel proof: ready, save, failed 
       if (existsSync(join(candidateRoot, 'package.json'))) dshRoot = candidateRoot
     } catch { /* ignored */ }
   }
-  const uiSettingsBundle = dshRoot && join(dshRoot, 'node_modules', '@deepseek-ai', 'dsh-client-ui-settings', 'lib', 'client.js')
-  const cordisPath = dshRoot && join(dshRoot, 'node_modules', '@deepseek-ai', 'cordis', 'lib', 'index.js')
   const dshPkgPath = dshRoot && join(dshRoot, 'package.json')
-  if (!dshPkgPath || !existsSync(dshPkgPath) || !uiSettingsBundle || !existsSync(uiSettingsBundle) || !existsSync(cordisPath)) {
+  let hostReq
+  let uiSettingsBundle
+  let cordisPath
+  let semver
+  if (dshPkgPath && existsSync(dshPkgPath)) {
+    try {
+      hostReq = createRequire(realpathSync(dshPkgPath))
+      const uiSettingsPkg = realpathSync(hostReq.resolve('@deepseek-ai/dsh-client-ui-settings/package.json'))
+      uiSettingsBundle = join(dirname(uiSettingsPkg), 'lib', 'client.js')
+      cordisPath = realpathSync(hostReq.resolve('@deepseek-ai/cordis'))
+      semver = hostReq('semver')
+    } catch { /* handled below */ }
+  }
+  if (!dshPkgPath || !existsSync(dshPkgPath) || !uiSettingsBundle || !existsSync(uiSettingsBundle) || !cordisPath || !existsSync(cordisPath) || !semver) {
     if (process.env.REQUIRE_DSH_HOST === '1' || process.env.DSH_PACKAGE_ROOT || process.env.EXPECTED_DSH_VERSION) {
       assert.fail(`Required @deepseek-ai/dsh host packages not found under ${dshRoot ?? '(unset)'}`)
     }
-    t.skip('Installed @deepseek-ai/dsh 0.3.x client packages not found')
+    t.skip('Installed @deepseek-ai/dsh 0.3.x / 0.4.x client packages not found')
     return
   }
   const dshManifest = JSON.parse(readFileSync(dshPkgPath, 'utf8'))
-  assert.match(
-    String(dshManifest.version),
-    /^0\.3\.\d+(?:-[0-9A-Za-z.-]+)?$/,
-    `Expected @deepseek-ai/dsh 0.3.x host, found ${dshManifest.version}`,
+  const pluginManifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+  const liveHostRange = '>=0.3.0-rc.1 <0.4.0-0 || >=0.4.0-alpha.3 <0.5.0-0'
+  assert.equal(
+    semver.satisfies(String(dshManifest.version), liveHostRange),
+    true,
+    `Expected @deepseek-ai/dsh matching ${liveHostRange}, found ${dshManifest.version}`,
+  )
+  assert.equal(
+    semver.satisfies(String(dshManifest.version), pluginManifest.engines.dsh),
+    true,
+    `Expected @deepseek-ai/dsh@${dshManifest.version} to satisfy manifest engines.dsh ${pluginManifest.engines.dsh}`,
   )
   const expectedDshVersion = process.env.EXPECTED_DSH_VERSION
   if (expectedDshVersion) {
@@ -943,6 +962,20 @@ test('real DSH 0.3.x ConfigForms + SettingsFormModel proof: ready, save, failed 
       `Expected exact @deepseek-ai/dsh@${expectedDshVersion} host, found ${dshManifest.version}`,
     )
   }
+  // Verify full declared engines.dsh boundaries, including legacy 0.2.x support and 0.4.x alpha/rc support.
+  const declaredRange = pluginManifest.engines.dsh
+  for (const admitted of ['0.2.1-rc.5', '0.2.9', '0.3.0-rc.1', '0.3.0-rc.5', '0.3.1', '0.4.0-alpha.3', '0.4.0-rc.1', '0.4.0', '0.4.1']) {
+    assert.equal(semver.satisfies(admitted, declaredRange), true, `engines.dsh must admit ${admitted}`)
+  }
+  for (const rejected of ['0.2.1-rc.4', '0.3.0-alpha.1', '0.4.0-alpha.2', '0.5.0-alpha.1', '0.5.0']) {
+    assert.equal(semver.satisfies(rejected, declaredRange), false, `engines.dsh must reject ${rejected}`)
+  }
+  assert.equal(semver.satisfies('0.5.0-alpha.1', declaredRange, { includePrerelease: true }), false)
+
+  const hostCordisPkg = JSON.parse(readFileSync(realpathSync(hostReq.resolve('@deepseek-ai/cordis/package.json')), 'utf8'))
+  const hostSchemasteryPkg = JSON.parse(readFileSync(realpathSync(hostReq.resolve('@deepseek-ai/schemastery/package.json')), 'utf8'))
+  const pluginSchemasteryPkg = JSON.parse(readFileSync(createRequire(import.meta.url).resolve('@deepseek-ai/schemastery/package.json'), 'utf8'))
+  t.diagnostic(`DSH ${dshManifest.version} (host cordis ${hostCordisPkg.version}, host schemastery ${hostSchemasteryPkg.version}, plugin schemastery ${pluginSchemasteryPkg.version})`)
 
   const cordis = await import(pathToFileURL(cordisPath).href)
   const schemastery = await import('@deepseek-ai/schemastery')
